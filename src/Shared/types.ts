@@ -25,6 +25,8 @@ export interface Evaluation {
   rating: number;
   comment: string;
   createdAt: string;
+  adminReply?: string | null;
+  adminRepliedAt?: string | null;
 }
 
 export interface Product {
@@ -46,6 +48,8 @@ export interface ProductDetail extends Product {
   /** Thư viện ảnh (ảnh đại diện đứng đầu); thiếu thì dùng imageUrl */
   images?: string[];
   evaluations: Evaluation[];
+  canReview?: boolean;
+  reviewEligibilityReason?: string | null;
 }
 
 export interface CartItem {
@@ -241,6 +245,8 @@ export interface OrderHistory {
   totalAmount: number;
   status: string;
   createdAt: string;
+  deliveredAt?: string | null;
+  completedAt?: string | null;
   checkoutUrl?: string;
   items: OrderItemHistory[];
   statusHistories: OrderStatusHistory[];

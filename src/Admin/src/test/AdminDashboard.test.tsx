@@ -19,7 +19,7 @@ import {
   resolveRange,
   previousRange,
   isoDateLocal,
-} from '../components/admin/Dashboard';
+} from '../features/dashboard/pages/DashboardPage';
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10) + 'T00:00:00Z';
 const today = () => {
@@ -472,8 +472,8 @@ describe('AdminDashboard — full màn hình (bản vá 18.1)', () => {
   // workspace Admin (npm run test:admin) hoac tu thu muc src/ goc).
   const dashboardCss = () => {
     const candidates = [
-      path.resolve(process.cwd(), 'src/components/admin/dashboard.css'),
-      path.resolve(process.cwd(), 'src/Admin/src/components/admin/dashboard.css'),
+      path.resolve(process.cwd(), 'src/features/dashboard/styles/dashboard.css'),
+      path.resolve(process.cwd(), 'src/Admin/src/features/dashboard/styles/dashboard.css'),
     ];
     const found = candidates.find((p) => existsSync(p));
     if (!found) throw new Error(`Không tìm thấy dashboard.css (cwd=${process.cwd()})`);

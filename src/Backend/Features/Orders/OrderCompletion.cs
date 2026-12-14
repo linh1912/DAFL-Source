@@ -19,23 +19,17 @@ public static class OrderCompletion
         if (user == null) return;
         var configs = await MembershipService.GetConfigsAsync(db, ct);
         var config = MembershipService.ConfigFor(configs, user.MembershipTier);
-        var goods = order.SubTotal - order.DiscountAmount - order.PointsDiscount;
-        var earned = MembershipService.EarnPointsFor(goods, config);
+        var goods = Math.Max(0m, order.SubTotal - order.DiscountAmount - order.PointsDiscount);
+        var effectiveGoods = goods > 0m ? goods : order.TotalAmount;
+        var earned = MembershipService.EarnPointsFor(effectiveGoods, config);
         if (earned > 0)
         {
             MembershipService.EarnPoints(db, user.Id, order.Id, earned);
             order.PointsEarned = earned;
         }
         // Chi tiêu 12 tháng: đơn hiện tại chưa được SaveChanges nên truy vấn DB chưa thấy nó —
-        // cộng tay phần tiền hàng của đơn này (không tính ship, không tính phần trả bằng điểm).
-        user.TotalSpent12m = await MembershipService.RecalculateSpent12mAsync(db, user.Id, ct) + Math.Max(0, goods);
-        var target = MembershipService.TierForSpent(configs, user.TotalSpent12m);
-        string? upgraded = null;
-        if (MembershipService.TierRank(target) > MembershipService.TierRank(user.MembershipTier))
-        {
-            user.MembershipTier = target;
-            upgraded = target;
-        }
+        // truyền extraCompletedGoods để đồng bộ luôn và tự động nâng hạng nếu đạt ngưỡng.
+        var upgraded = await MembershipService.SyncUserTierAsync(db, user, ct, extraCompletedGoods: effectiveGoods, allowDowngrade: false);
         if (upgraded != null)
         {
             db.Notifications.Add(new Notification

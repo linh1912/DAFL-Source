@@ -3,8 +3,8 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import AdminPage from '../components/admin/AdminPage';
-import { formatDateTimeVN } from '../components/admin/formUtils';
+import AdminPage from '../layouts/AdminShell';
+import { formatDateTimeVN } from '../utils/formUtils';
 
 /**
  * Đợt 24 (giai đoạn 2) + đợt 25 + đợt 26 — test MỚI cho những gì worker A/B
@@ -95,14 +95,38 @@ const mkPromos = () => [
   { id: 'promo-active', code: 'SALE20', description: 'Giảm 20%', discountType: 'Percentage', discountValue: 20, minOrderAmount: 100000, maxDiscountAmount: null, startDate: null, expiryDate: '2026-12-31T00:00:00Z', maxUses: 100, usedCount: 5, maxUsesPerUser: 1, minTier: null, scopeType: 'All', status: 'Active' },
 ];
 
+const CSS_REL_MAP: Record<string, string> = {
+  'design-tokens.css': 'styles/design-tokens.css',
+  'AdminPage.css': 'styles/admin-layout.css',
+  'admin-layout.css': 'styles/admin-layout.css',
+  'dashboard.css': 'features/dashboard/styles/dashboard.css',
+  'order-detail.css': 'features/orders/styles/order-detail.css',
+  'product-form.css': 'features/products/styles/product-form.css',
+  'promo-value.css': 'features/promotions/styles/promo-value.css',
+  'form-shell.css': 'components/common/form-shell.css',
+};
+
+const adminSrcRoot = () => (
+  existsSync(path.resolve(process.cwd(), 'src/styles/design-tokens.css'))
+    ? path.resolve(process.cwd(), 'src')
+    : path.resolve(process.cwd(), 'src/Admin/src')
+);
+
+const collectCssFiles = (dir: string): string[] => {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...collectCssFiles(full));
+    else if (entry.name.endsWith('.css')) out.push(full);
+  }
+  return out;
+};
+
 const readCss = (name: string) => {
-  const candidates = [
-    path.resolve(process.cwd(), `src/components/admin/${name}`),
-    path.resolve(process.cwd(), `src/Admin/src/components/admin/${name}`),
-  ];
-  const found = candidates.find((p) => existsSync(p));
-  if (!found) throw new Error(`Không tìm thấy ${name} (cwd=${process.cwd()})`);
-  return readFileSync(found, 'utf-8');
+  const rel = CSS_REL_MAP[name] ?? name;
+  const full = path.join(adminSrcRoot(), rel);
+  if (!existsSync(full)) throw new Error(`Không tìm thấy ${name} tại ${full} (cwd=${process.cwd()})`);
+  return readFileSync(full, 'utf-8');
 };
 
 const openProductCreate = async () => {
@@ -159,10 +183,10 @@ describe('Admin đợt 26 — tích hợp A↔B (token + sticky-head + fallback)
     expect(badgeRule![1]).toContain('font-size: 12px');
     expect(badgeRule![1]).toContain('font-weight: 600');
     // Không còn .sa-dot ở bất kỳ CSS admin nào.
-    const adminDir = path.resolve(process.cwd(), 'src/components/admin');
-    const cssFiles = readdirSync(adminDir).filter(f => f.endsWith('.css'));
+    const cssFiles = collectCssFiles(adminSrcRoot());
+    expect(cssFiles.length).toBeGreaterThan(0);
     for (const f of cssFiles) {
-      expect(readFileSync(path.join(adminDir, f), 'utf-8')).not.toContain('.sa-dot');
+      expect(readFileSync(f, 'utf-8')).not.toContain('.sa-dot');
     }
     // Chip giảm giá: chỉ 1 rule gốc ".sa-discount-badge {" (AdminPage.css);
     // product-form.css chỉ ghi đè font-weight bằng selector gộp.

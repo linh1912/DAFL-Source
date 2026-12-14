@@ -3,11 +3,11 @@ import { render, screen, waitFor, fireEvent, within, act } from '@testing-librar
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import AdminPage from '../components/admin/AdminPage';
-import { ConfirmDialog, ConfirmDialogHost, confirmAction } from '../components/admin/ConfirmDialog';
-import { ToastHost } from '../components/admin/Toast';
-import { notify } from '../components/admin/notify';
-import { messages, fmt, httpErrorMessage, shortName } from '../components/admin/messages.vi';
+import AdminPage from '../layouts/AdminShell';
+import { ConfirmDialog, ConfirmDialogHost, confirmAction } from '../components/common/ConfirmDialog';
+import { ToastHost } from '../components/common/Toast';
+import { notify } from '../utils/notify';
+import { messages, fmt, httpErrorMessage, shortName } from '../utils/messages.vi';
 
 /**
  * Đợt 18 — test mới cho shared (messages.vi / notify / ToastHost /
@@ -639,8 +639,8 @@ describe('AdminPage — menu dropdown + badge (đợt 21, 22:18 — ghi đè men
   // Doc CSS tu source (giong helper ban va 18.1 o cuoi file).
   const adminPageCss = () => {
     const candidates = [
-      path.resolve(process.cwd(), 'src/components/admin/AdminPage.css'),
-      path.resolve(process.cwd(), 'src/Admin/src/components/admin/AdminPage.css'),
+      path.resolve(process.cwd(), 'src/styles/admin-layout.css'),
+      path.resolve(process.cwd(), 'src/Admin/src/styles/admin-layout.css'),
     ];
     const found = candidates.find((p) => existsSync(p));
     if (!found) throw new Error(`Không tìm thấy AdminPage.css (cwd=${process.cwd()})`);
@@ -1322,8 +1322,8 @@ describe('AdminPage — viền focus mục menu (bản vá 18.1)', () => {
   // workspace Admin (npm run test:admin) hoac tu thu muc src/ goc).
   const adminPageCss = () => {
     const candidates = [
-      path.resolve(process.cwd(), 'src/components/admin/AdminPage.css'),
-      path.resolve(process.cwd(), 'src/Admin/src/components/admin/AdminPage.css'),
+      path.resolve(process.cwd(), 'src/styles/admin-layout.css'),
+      path.resolve(process.cwd(), 'src/Admin/src/styles/admin-layout.css'),
     ];
     const found = candidates.find((p) => existsSync(p));
     if (!found) throw new Error(`Không tìm thấy AdminPage.css (cwd=${process.cwd()})`);
@@ -1348,13 +1348,13 @@ describe('AdminPage — viền focus mục menu (bản vá 18.1)', () => {
   });
 
   it('AdminPage.tsx (đợt 23): nút hamburger phân biệt drawer <960px bằng matchMedia (max-width: 959px); không còn breakpoint 1023px', () => {
-    const candidates = [
-      path.resolve(process.cwd(), 'src/components/admin/AdminPage.tsx'),
-      path.resolve(process.cwd(), 'src/Admin/src/components/admin/AdminPage.tsx'),
-    ];
-    const found = candidates.find((p) => existsSync(p));
-    if (!found) throw new Error(`Không tìm thấy AdminPage.tsx (cwd=${process.cwd()})`);
-    const tsx = readFileSync(found, 'utf-8');
+    const srcRoot = existsSync(path.resolve(process.cwd(), 'src/layouts/AdminShell.tsx'))
+      ? path.resolve(process.cwd(), 'src')
+      : path.resolve(process.cwd(), 'src/Admin/src');
+    const layoutPath = path.join(srcRoot, 'layouts/AdminLayout.tsx');
+    const shellPath = path.join(srcRoot, 'layouts/AdminShell.tsx');
+    if (!existsSync(layoutPath) || !existsSync(shellPath)) throw new Error(`Không tìm thấy AdminLayout/AdminShell (cwd=${process.cwd()})`);
+    const tsx = readFileSync(layoutPath, 'utf-8') + '\n' + readFileSync(shellPath, 'utf-8');
     expect(tsx).toContain("window.matchMedia('(max-width: 959px)')");
     expect(tsx).not.toContain('1023px');
     // Tên nhóm thống nhất "Quản trị": không còn breadcrumb "Quản lý khách hàng".

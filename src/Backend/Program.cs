@@ -1,6 +1,17 @@
 using DAFL.Backend.Common;
 using DAFL.Backend.Common.Behaviors;
-using DAFL.Backend.Features.Admin;
+using DAFL.Backend.Common.Security;
+using DAFL.Backend.Features.Admin.AuditLogs;
+using DAFL.Backend.Features.Admin.Categories;
+using DAFL.Backend.Features.Admin.Customers;
+using DAFL.Backend.Features.Admin.Dashboard;
+using DAFL.Backend.Features.Admin.Evaluations;
+using DAFL.Backend.Features.Admin.Membership;
+using DAFL.Backend.Features.Admin.Orders;
+using DAFL.Backend.Features.Admin.Products;
+using DAFL.Backend.Features.Admin.Promotions;
+using DAFL.Backend.Features.Admin.Rbac;
+using DAFL.Backend.Features.Admin.Returns;
 using DAFL.Backend.Features.Auth;
 using DAFL.Backend.Features.Membership;
 using DAFL.Backend.Features.Promotions;
@@ -17,6 +28,7 @@ using DAFL.Backend.Features.Payments.PayOSWebhook;
 using DAFL.Backend.Features.Products;
 using DAFL.Backend.Features.Products.ListProducts;
 using DAFL.Backend.Features.Vouchers;
+using DAFL.Backend.Infrastructure.Audit;
 using DAFL.Backend.Infrastructure.Auth;
 using DAFL.Backend.Infrastructure.Caching;
 using DAFL.Backend.Infrastructure.Data;
@@ -178,10 +190,14 @@ app.UseCors("AllowFrontend");
 // Đặt trước middleware JWT: ảnh sản phẩm là public, không cần đăng nhập, không chạm DB.
 var uploadsRoot = UploadImageHelper.GetUploadsRoot();
 Directory.CreateDirectory(uploadsRoot);
+var uploadsContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+uploadsContentTypes.Mappings[".avif"] = "image/avif";
+uploadsContentTypes.Mappings[".webp"] = "image/webp";
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadsRoot),
-    RequestPath = "/uploads"
+    RequestPath = "/uploads",
+    ContentTypeProvider = uploadsContentTypes
 });
 
 // JWT authentication middleware (CN-02): có header "Authorization: Bearer <token>" hợp lệ
@@ -535,29 +551,34 @@ app.MapGet("/api/products", async (Guid? categoryId, string? search, int? page, 
     + "phân trang (page, pageSize — mặc định 12 sản phẩm/trang). Sản phẩm ngừng bán bị ẩn. Kết quả được cache 10 phút.")
 .WithTags("Products - Sản phẩm");
 
-app.MapGet("/api/products/{id:guid}", async (Guid id, IMediator mediator) =>
+app.MapGet("/api/products/{id:guid}", async (Guid id, HttpContext httpContext, IMediator mediator) =>
 {
-    var result = await mediator.Send(new GetProductDetailQuery(id));
+    var userId = httpContext.GetCurrentUserId();
+    var result = await mediator.Send(new GetProductDetailQuery(id, userId));
     return result.Success ? Results.Ok(result) : Results.NotFound(result);
 })
 .WithName("GetProductDetail")
 .WithSummary("Xem chi tiết một sản phẩm (CN-05)")
 .WithDescription("Trả về thông tin chi tiết sản phẩm bao gồm: tên, giá, mô tả, hình ảnh, "
     + "tồn kho khả dụng (Stock - ReservedStock), danh sách đánh giá (evaluations), "
-    + "rating trung bình và số lượng review. Trả về 404 nếu không tìm thấy hoặc đã ngừng bán.")
+    + "rating trung bình, số lượng review và quyền đánh giá (CanReview). Trả về 404 nếu không tìm thấy hoặc đã ngừng bán.")
 .WithTags("Products - Sản phẩm");
 
-app.MapPost("/api/products/{id:guid}/evaluations", async (Guid id, AddEvaluationCommand command, IMediator mediator) =>
+app.MapPost("/api/products/{id:guid}/evaluations", async (Guid id, AddEvaluationCommand command, HttpContext httpContext, IMediator mediator) =>
 {
-    var cmd = command with { ProductId = id };
+    var userId = httpContext.GetCurrentUserId();
+    if (!userId.HasValue)
+    {
+        return Results.Json(ApiResponse<string>.Fail("Bạn cần đăng nhập để gửi đánh giá sản phẩm."), statusCode: StatusCodes.Status401Unauthorized);
+    }
+    var cmd = command with { ProductId = id, UserId = userId.Value };
     var result = await mediator.Send(cmd);
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
 .WithName("AddProductEvaluation")
-.WithSummary("Thêm đánh giá (review) cho sản phẩm")
-.WithDescription("Cho phép người dùng đánh giá sản phẩm với số sao (1-5) và bình luận. "
-    + "Tự động cập nhật rating trung bình và số lượng review của sản phẩm. "
-    + "Gửi thông báo real-time qua SignalR khi có đánh giá mới.")
+.WithSummary("Thêm đánh giá (review) cho sản phẩm (cần đăng nhập và đã mua/nhận hàng)")
+.WithDescription("Chỉ khách hàng đã đăng nhập và có đơn hàng chứa sản phẩm ở trạng thái Đã giao / Hoàn tất mới được gửi đánh giá (1 lần/sản phẩm/đơn). "
+    + "Tự động cập nhật rating trung bình và số lượng review hiển thị của sản phẩm.")
 .WithTags("Products - Sản phẩm");
 
 // ==========================================
@@ -1158,9 +1179,9 @@ app.MapPut("/api/admin/profile", async (UpdateProfileRequest request, HttpContex
     var result = await mediator.Send(new UpdateProfileCommand(admin!.Id, request.FullName, request.PhoneNumber, request.Address));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_UPDATE_PROFILE", "User", admin.Id.ToString(),
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin, "ADMIN_UPDATE_PROFILE", "User", admin.Id.ToString(),
             new { admin.FullName, admin.PhoneNumber }, new { request.FullName, request.PhoneNumber },
-            AdminGuard.ClientIp(httpContext));
+            AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1190,8 +1211,8 @@ app.MapPost("/api/admin/change-password", async (ChangePasswordRequest request, 
         {
             app.Logger.LogWarning("Admin password changed for {Email}. All sessions invalidated. Warning email not sent (SMTP not configured or send failed).", admin.Email);
         }
-        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_CHANGE_PASSWORD", "User", admin.Id.ToString(),
-            null, new { ChangedAt = DateTime.UtcNow }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin, "ADMIN_CHANGE_PASSWORD", "User", admin.Id.ToString(),
+            null, new { ChangedAt = DateTime.UtcNow }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1201,7 +1222,7 @@ app.MapPost("/api/admin/change-password", async (ChangePasswordRequest request, 
 
 app.MapGet("/api/admin/dashboard", async (HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "dashboard", "view");
     if (error != null) return error;
     var result = await mediator.Send(new GetAdminDashboardQuery());
     return Results.Ok(result);
@@ -1212,7 +1233,7 @@ app.MapGet("/api/admin/dashboard", async (HttpContext httpContext, AppDbContext 
 
 app.MapGet("/api/admin/reports/revenue", async (DateTime? from, DateTime? to, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "dashboard", "view");
     if (error != null) return error;
     var result = await mediator.Send(new GetRevenueReportQuery(from, to));
     return Results.Ok(result);
@@ -1232,7 +1253,8 @@ app.MapGet("/api/admin/reports/revenue", async (DateTime? from, DateTime? to, Ht
 // hoặc danh mục — lúc đó mới có audit ADMIN_CREATE/UPDATE_PRODUCT/CATEGORY).
 app.MapPost("/api/admin/upload", async (HttpContext httpContext, AppDbContext dbContext, IConfiguration configuration) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("products", "create"), ("products", "edit"), ("categories", "create"), ("categories", "edit"));
     if (error != null) return error;
 
     if (!httpContext.Request.HasFormContentType)
@@ -1281,7 +1303,8 @@ app.MapPost("/api/admin/upload", async (HttpContext httpContext, AppDbContext db
 // --- Sản phẩm / Danh mục (admin) ---
 app.MapGet("/api/admin/products", async (string? search, Guid? categoryId, bool? isActive, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("products", "view"), ("promotions", "create"), ("promotions", "edit"), ("dashboard", "view"));
     if (error != null) return error;
     var result = await mediator.Send(new ListAdminProductsQuery(search, categoryId, isActive, page ?? 1, pageSize ?? 20));
     return Results.Ok(result);
@@ -1292,13 +1315,13 @@ app.MapGet("/api/admin/products", async (string? search, Guid? categoryId, bool?
 
 app.MapPost("/api/admin/products", async (CreateProductRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "products", "create");
     if (error != null) return error;
     var result = await mediator.Send(new CreateProductCommand(request.Name, request.CategoryId, request.Price, request.OriginalPrice, request.Stock, request.Description, request.ImageUrl, request.Slug, request.ImageUrls));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_PRODUCT", "Product", result.Data!.Id.ToString(),
-            null, new { request.Name, request.Price, request.Stock }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_PRODUCT", "Product", result.Data!.Id.ToString(),
+            null, new { request.Name, request.Price, request.Stock }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1308,15 +1331,15 @@ app.MapPost("/api/admin/products", async (CreateProductRequest request, HttpCont
 
 app.MapPut("/api/admin/products/{id:guid}", async (Guid id, UpdateProductRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "products", "edit");
     if (error != null) return error;
     var before = await dbContext.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
     var result = await mediator.Send(new UpdateProductCommand(id, request.Name, request.CategoryId, request.Price, request.OriginalPrice, request.Stock, request.Description, request.ImageUrl, request.IsActive, request.ImageUrls));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_PRODUCT", "Product", id.ToString(),
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_PRODUCT", "Product", id.ToString(),
             before == null ? null : new { before.Name, before.Price, before.Stock, before.IsActive },
-            new { request.Name, request.Price, request.Stock, request.IsActive }, AdminGuard.ClientIp(httpContext));
+            new { request.Name, request.Price, request.Stock, request.IsActive }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1326,13 +1349,13 @@ app.MapPut("/api/admin/products/{id:guid}", async (Guid id, UpdateProductRequest
 
 app.MapDelete("/api/admin/products/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "products", "delete");
     if (error != null) return error;
     var result = await mediator.Send(new DeleteProductCommand(id));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_PRODUCT", "Product", id.ToString(),
-            null, new { IsDeleted = true }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_PRODUCT", "Product", id.ToString(),
+            null, new { IsDeleted = true }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1342,7 +1365,8 @@ app.MapDelete("/api/admin/products/{id:guid}", async (Guid id, HttpContext httpC
 
 app.MapGet("/api/admin/categories", async (HttpContext httpContext, AppDbContext dbContext) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("categories", "view"), ("products", "view"), ("products", "create"), ("products", "edit"), ("promotions", "create"), ("promotions", "edit"));
     if (error != null) return error;
     var categories = await dbContext.Categories.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
     var counts = await dbContext.Products.Where(p => !p.IsDeleted).GroupBy(p => p.CategoryId)
@@ -1356,13 +1380,13 @@ app.MapGet("/api/admin/categories", async (HttpContext httpContext, AppDbContext
 
 app.MapPost("/api/admin/categories", async (CreateCategoryRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "categories", "create");
     if (error != null) return error;
     var result = await mediator.Send(new CreateCategoryCommand(request.Name, request.Description, request.Slug, request.SortOrder, request.IconUrl));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_CATEGORY", "Category", result.Data!.Id.ToString(),
-            null, new { request.Name }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_CATEGORY", "Category", result.Data!.Id.ToString(),
+            null, new { request.Name }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1372,13 +1396,13 @@ app.MapPost("/api/admin/categories", async (CreateCategoryRequest request, HttpC
 
 app.MapPut("/api/admin/categories/{id:guid}", async (Guid id, UpdateCategoryRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "categories", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new UpdateCategoryCommand(id, request.Name, request.Description, request.IsActive, request.SortOrder, request.Slug, request.IconUrl));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_CATEGORY", "Category", id.ToString(),
-            null, new { request.Name, request.IsActive }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_CATEGORY", "Category", id.ToString(),
+            null, new { request.Name, request.IsActive }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1388,13 +1412,13 @@ app.MapPut("/api/admin/categories/{id:guid}", async (Guid id, UpdateCategoryRequ
 
 app.MapDelete("/api/admin/categories/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "categories", "delete");
     if (error != null) return error;
     var result = await mediator.Send(new DeleteCategoryCommand(id));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_CATEGORY", "Category", id.ToString(),
-            null, null, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_CATEGORY", "Category", id.ToString(),
+            null, null, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1405,7 +1429,8 @@ app.MapDelete("/api/admin/categories/{id:guid}", async (Guid id, HttpContext htt
 // --- Đơn hàng (admin) ---
 app.MapGet("/api/admin/orders", async (string? status, DateTime? from, DateTime? to, string? paymentMethod, string? search, bool? hasVoucher, bool? hasPoints, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("orders", "view"), ("dashboard", "view"));
     if (error != null) return error;
     var result = await mediator.Send(new ListAdminOrdersQuery(status, from, to, paymentMethod, search, hasVoucher, hasPoints, page ?? 1, pageSize ?? 20));
     return Results.Ok(result);
@@ -1416,7 +1441,7 @@ app.MapGet("/api/admin/orders", async (string? status, DateTime? from, DateTime?
 
 app.MapGet("/api/admin/orders/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "orders", "detail");
     if (error != null) return error;
     var result = await mediator.Send(new GetAdminOrderDetailQuery(id));
     if (result.Data == null)
@@ -1431,13 +1456,13 @@ app.MapGet("/api/admin/orders/{id:guid}", async (Guid id, HttpContext httpContex
 
 app.MapPost("/api/admin/orders/{id:guid}/status", async (Guid id, ChangeOrderStatusRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "orders", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new ChangeOrderStatusCommand(id, admin!.Id, request.ToStatus, request.Carrier, request.TrackingCode, request.Note, request.InternalNote));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_CHANGE_ORDER_STATUS", "Order", id.ToString(),
-            null, new { request.ToStatus, request.Carrier, request.TrackingCode }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin, "ADMIN_CHANGE_ORDER_STATUS", "Order", id.ToString(),
+            null, new { request.ToStatus, request.Carrier, request.TrackingCode }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1447,13 +1472,13 @@ app.MapPost("/api/admin/orders/{id:guid}/status", async (Guid id, ChangeOrderSta
 
 app.MapPost("/api/admin/orders/{id:guid}/cancel", async (Guid id, CancelOrderRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "orders", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new AdminCancelOrderCommand(id, admin!.Id, request.Reason ?? string.Empty));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_CANCEL_ORDER", "Order", id.ToString(),
-            null, new { request.Reason }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin, "ADMIN_CANCEL_ORDER", "Order", id.ToString(),
+            null, new { request.Reason }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1464,7 +1489,8 @@ app.MapPost("/api/admin/orders/{id:guid}/cancel", async (Guid id, CancelOrderReq
 // --- Khách hàng (admin) ---
 app.MapGet("/api/admin/customers", async (string? search, string? tier, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("customers", "view"), ("dashboard", "view"));
     if (error != null) return error;
     var result = await mediator.Send(new ListCustomersQuery(search, tier, page ?? 1, pageSize ?? 20));
     return Results.Ok(result);
@@ -1475,7 +1501,7 @@ app.MapGet("/api/admin/customers", async (string? search, string? tier, int? pag
 
 app.MapGet("/api/admin/customers/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "customers", "detail");
     if (error != null) return error;
     var user = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
     if (user == null || user.Role != "Customer")
@@ -1498,13 +1524,13 @@ app.MapGet("/api/admin/customers/{id:guid}", async (Guid id, HttpContext httpCon
 
 app.MapPost("/api/admin/customers/{id:guid}/lock", async (Guid id, LockCustomerRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "customers", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new LockCustomerCommand(id, request.Reason));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_LOCK_CUSTOMER", "User", id.ToString(),
-            new { IsLocked = false }, new { IsLocked = true, request.Reason }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_LOCK_CUSTOMER", "User", id.ToString(),
+            new { IsLocked = false }, new { IsLocked = true, request.Reason }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1514,13 +1540,13 @@ app.MapPost("/api/admin/customers/{id:guid}/lock", async (Guid id, LockCustomerR
 
 app.MapPost("/api/admin/customers/{id:guid}/unlock", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "customers", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new UnlockCustomerCommand(id));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_UNLOCK_CUSTOMER", "User", id.ToString(),
-            new { IsLocked = true }, new { IsLocked = false }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_UNLOCK_CUSTOMER", "User", id.ToString(),
+            new { IsLocked = true }, new { IsLocked = false }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1531,7 +1557,8 @@ app.MapPost("/api/admin/customers/{id:guid}/unlock", async (Guid id, HttpContext
 // --- Khuyến mãi (admin) ---
 app.MapGet("/api/admin/promotions", async (string? status, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("promotions", "view"), ("dashboard", "view"));
     if (error != null) return error;
     var result = await mediator.Send(new ListPromotionsQuery(status, page ?? 1, pageSize ?? 20));
     return Results.Ok(result);
@@ -1542,13 +1569,13 @@ app.MapGet("/api/admin/promotions", async (string? status, int? page, int? pageS
 
 app.MapPost("/api/admin/promotions", async (CreatePromotionRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "promotions", "create");
     if (error != null) return error;
     var result = await mediator.Send(new CreatePromotionCommand(request.Code, request.Description, request.DiscountType, request.DiscountValue, request.MinOrderAmount, request.MaxDiscountAmount, request.StartDate, request.ExpiryDate, request.MaxUses, request.MaxUsesPerUser, request.MinTier, request.ScopeType, request.ScopeCategoryId, request.ScopeProductIds));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_PROMOTION", "Voucher", result.Data!.Id.ToString(),
-            null, new { request.Code, request.DiscountType, request.DiscountValue }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_PROMOTION", "Voucher", result.Data!.Id.ToString(),
+            null, new { request.Code, request.DiscountType, request.DiscountValue }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1558,13 +1585,13 @@ app.MapPost("/api/admin/promotions", async (CreatePromotionRequest request, Http
 
 app.MapPut("/api/admin/promotions/{id:guid}", async (Guid id, UpdatePromotionRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "promotions", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new UpdatePromotionCommand(id, request.MaxUses, request.ExpiryDate, request.Description, request.MinOrderAmount, request.MaxDiscountAmount, request.DiscountValue));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_PROMOTION", "Voucher", id.ToString(),
-            null, new { request.MaxUses, request.ExpiryDate, request.DiscountValue }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_PROMOTION", "Voucher", id.ToString(),
+            null, new { request.MaxUses, request.ExpiryDate, request.DiscountValue }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1574,29 +1601,29 @@ app.MapPut("/api/admin/promotions/{id:guid}", async (Guid id, UpdatePromotionReq
 
 app.MapDelete("/api/admin/promotions/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "promotions", "delete");
     if (error != null) return error;
     var result = await mediator.Send(new DeletePromotionCommand(id));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_PROMOTION", "Voucher", id.ToString(),
-            new { Status = "Draft" }, null, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_PROMOTION", "Voucher", id.ToString(),
+            null, null, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
 .WithName("AdminDeletePromotion")
-.WithSummary("Admin xóa khuyến mãi (chỉ voucher Nháp chưa có lượt dùng)")
+.WithSummary("Admin xóa khuyến mãi (chỉ khi chưa phát sinh đơn hàng áp dụng)")
 .WithTags("Admin - Quản trị");
 
 app.MapPost("/api/admin/promotions/{id:guid}/activate", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "promotions", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new ActivatePromotionCommand(id));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_ACTIVATE_PROMOTION", "Voucher", id.ToString(),
-            new { Status = "Draft" }, new { Status = "Active" }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_ACTIVATE_PROMOTION", "Voucher", id.ToString(),
+            new { Status = "Draft" }, new { Status = "Active" }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1606,13 +1633,13 @@ app.MapPost("/api/admin/promotions/{id:guid}/activate", async (Guid id, HttpCont
 
 app.MapPost("/api/admin/promotions/{id:guid}/disable", async (Guid id, DisablePromotionRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "promotions", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new DisablePromotionCommand(id, request.Reason));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_DISABLE_PROMOTION", "Voucher", id.ToString(),
-            new { Status = "Active" }, new { Status = "Disabled", request.Reason }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_DISABLE_PROMOTION", "Voucher", id.ToString(),
+            new { Status = "Active" }, new { Status = "Disabled", request.Reason }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1622,7 +1649,7 @@ app.MapPost("/api/admin/promotions/{id:guid}/disable", async (Guid id, DisablePr
 
 app.MapGet("/api/admin/promotions/{id:guid}/usage", async (Guid id, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "promotions", "detail");
     if (error != null) return error;
     var result = await mediator.Send(new ListPromotionUsageQuery(id, page ?? 1, pageSize ?? 20));
     return Results.Ok(result);
@@ -1634,7 +1661,7 @@ app.MapGet("/api/admin/promotions/{id:guid}/usage", async (Guid id, int? page, i
 // --- Hội viên (admin) ---
 app.MapGet("/api/admin/membership/config", async (HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "membership", "view");
     if (error != null) return error;
     var result = await mediator.Send(new GetMembershipConfigQuery());
     return Results.Ok(result);
@@ -1645,30 +1672,30 @@ app.MapGet("/api/admin/membership/config", async (HttpContext httpContext, AppDb
 
 app.MapPut("/api/admin/membership/config", async (UpdateMembershipConfigRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "membership", "edit");
     if (error != null) return error;
     var tiers = request.Tiers.Select(t => new MembershipConfigDto(t.Tier, t.MinSpent, t.SpendPerPoint, t.MaxPointsPercent, t.FreeShipThreshold)).ToList();
     var result = await mediator.Send(new UpdateMembershipConfigCommand(tiers));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_MEMBERSHIP_CONFIG", "MembershipTierConfig", null,
-            null, tiers, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_MEMBERSHIP_CONFIG", "MembershipTierConfig", null,
+            null, tiers, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
 .WithName("AdminUpdateMembershipConfig")
-.WithSummary("Admin sửa cấu hình hạng (chỉ áp dụng cho đơn phát sinh sau đó)")
+.WithSummary("Admin sửa cấu hình hạng và đồng bộ lại hạng khách hàng theo ngưỡng mới")
 .WithTags("Admin - Quản trị");
 
 app.MapPost("/api/admin/membership/{userId:guid}/adjust-points", async (Guid userId, AdjustPointsRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "membership", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new AdjustPointsCommand(userId, request.Points, request.Reason));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_ADJUST_POINTS", "User", userId.ToString(),
-            null, new { request.Points, request.Reason }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_ADJUST_POINTS", "User", userId.ToString(),
+            null, new { request.Points, request.Reason }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1679,7 +1706,7 @@ app.MapPost("/api/admin/membership/{userId:guid}/adjust-points", async (Guid use
 // --- Nhật ký hệ thống (chỉ đọc) ---
 app.MapGet("/api/admin/audit-log", async (string? action, Guid? actorId, DateTime? from, DateTime? to, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "audit_logs", "view");
     if (error != null) return error;
     var result = await mediator.Send(new ListAuditLogQuery(action, actorId, from, to, page ?? 1, pageSize ?? 20));
     return Results.Ok(result);
@@ -1691,7 +1718,7 @@ app.MapGet("/api/admin/audit-log", async (string? action, Guid? actorId, DateTim
 // --- Phân quyền quản trị (chỉ SuperAdmin): xem vai trò hệ thống, tài khoản & cập nhật Role ---
 app.MapGet("/api/admin/permissions", async (string? role, string? search, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "admin_roles", "view");
     if (error != null) return error;
     var result = await mediator.Send(new GetAdminPermissionsQuery(admin!.Id, role, search));
     return Results.Ok(result);
@@ -1702,14 +1729,14 @@ app.MapGet("/api/admin/permissions", async (string? role, string? search, HttpCo
 
 app.MapPut("/api/admin/accounts/{id:guid}/role", async (Guid id, UpdateAccountRoleRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "admin_roles", "edit");
     if (error != null) return error;
     var before = await dbContext.Users.AsNoTracking().Where(u => u.Id == id).Select(u => new { u.Email, u.Role }).FirstOrDefaultAsync();
     var result = await mediator.Send(new UpdateAccountRoleCommand(id, admin!.Id, request.Role));
     if (result.Success && before != null && before.Role != request.Role?.Trim())
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_UPDATE_ROLE", "User", id.ToString(),
-            new { before.Email, before.Role }, new { before.Email, Role = request.Role?.Trim() }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin, "ADMIN_UPDATE_ROLE", "User", id.ToString(),
+            new { before.Email, before.Role }, new { before.Email, Role = request.Role?.Trim() }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1720,7 +1747,8 @@ app.MapPut("/api/admin/accounts/{id:guid}/role", async (Guid id, UpdateAccountRo
 // --- Vai trò & Phân quyền Admin (RBAC thật) + Quản trị viên (chỉ tài khoản Admin) ---
 app.MapGet("/api/admin/roles", async (HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("admin_roles", "view"), ("admin_users", "view"), ("admin_users", "create"), ("admin_users", "edit"));
     if (error != null) return error;
     var result = await mediator.Send(new ListAdminRolesQuery());
     return Results.Ok(result);
@@ -1731,7 +1759,8 @@ app.MapGet("/api/admin/roles", async (HttpContext httpContext, AppDbContext dbCo
 
 app.MapGet("/api/admin/roles/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("admin_roles", "view"), ("admin_roles", "detail"));
     if (error != null) return error;
     var role = await dbContext.AdminRoles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id);
     if (role == null) return Results.NotFound(ApiResponse<string>.Fail("Không tìm thấy vai trò."));
@@ -1749,13 +1778,13 @@ app.MapGet("/api/admin/roles/{id:guid}", async (Guid id, HttpContext httpContext
 
 app.MapPost("/api/admin/roles", async (CreateAdminRoleRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "admin_roles", "create");
     if (error != null) return error;
     var result = await mediator.Send(new CreateAdminRoleCommand(request.Code, request.Name, request.Description, request.IsActive, request.Permissions));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_ROLE", "AdminRole", result.Data!.Id.ToString(),
-            null, new { request.Code, request.Name, request.IsActive }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_ROLE", "AdminRole", result.Data!.Id.ToString(),
+            null, new { request.Code, request.Name, request.IsActive }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1765,13 +1794,13 @@ app.MapPost("/api/admin/roles", async (CreateAdminRoleRequest request, HttpConte
 
 app.MapPut("/api/admin/roles/{id:guid}", async (Guid id, UpdateAdminRoleRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "admin_roles", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new UpdateAdminRoleCommand(id, request.Name, request.Description, request.IsActive, request.Permissions));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_ROLE_MATRIX", "AdminRole", id.ToString(),
-            null, new { request.Name, request.IsActive }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_ROLE_MATRIX", "AdminRole", id.ToString(),
+            null, new { request.Name, request.IsActive }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1781,13 +1810,13 @@ app.MapPut("/api/admin/roles/{id:guid}", async (Guid id, UpdateAdminRoleRequest 
 
 app.MapDelete("/api/admin/roles/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "admin_roles", "delete");
     if (error != null) return error;
     var result = await mediator.Send(new DeleteAdminRoleCommand(id));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_ROLE", "AdminRole", id.ToString(),
-            null, null, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_ROLE", "AdminRole", id.ToString(),
+            null, null, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1797,7 +1826,7 @@ app.MapDelete("/api/admin/roles/{id:guid}", async (Guid id, HttpContext httpCont
 
 app.MapGet("/api/admin/admin-users", async (string? search, Guid? adminRoleId, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "admin_users", "view");
     if (error != null) return error;
     var result = await mediator.Send(new ListAdminUsersQuery(search, adminRoleId));
     return Results.Ok(result);
@@ -1808,13 +1837,13 @@ app.MapGet("/api/admin/admin-users", async (string? search, Guid? adminRoleId, H
 
 app.MapPost("/api/admin/admin-users", async (CreateAdminUserRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "admin_users", "create");
     if (error != null) return error;
     var result = await mediator.Send(new CreateAdminUserCommand(request.Email, request.FullName, request.Password, request.PhoneNumber, request.AdminRoleId));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_ADMIN_USER", "User", result.Data!.Id.ToString(),
-            null, new { request.Email, request.FullName, request.AdminRoleId }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_ADMIN_USER", "User", result.Data!.Id.ToString(),
+            null, new { request.Email, request.FullName, request.AdminRoleId }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1824,13 +1853,13 @@ app.MapPost("/api/admin/admin-users", async (CreateAdminUserRequest request, Htt
 
 app.MapPut("/api/admin/admin-users/{id:guid}", async (Guid id, UpdateAdminUserRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "admin_users", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new UpdateAdminUserCommand(id, admin!.Id, request.FullName, request.PhoneNumber, request.AdminRoleId, request.IsLocked));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_UPDATE_ADMIN_USER", "User", id.ToString(),
-            null, new { request.FullName, request.AdminRoleId, request.IsLocked }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin, "ADMIN_UPDATE_ADMIN_USER", "User", id.ToString(),
+            null, new { request.FullName, request.AdminRoleId, request.IsLocked }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1838,10 +1867,11 @@ app.MapPut("/api/admin/admin-users/{id:guid}", async (Guid id, UpdateAdminUserRe
 .WithSummary("Cập nhật thông tin, vai trò hoặc khóa/mở khóa tài khoản quản trị viên")
 .WithTags("Admin - Quản trị");
 
-// --- Đánh giá sản phẩm (admin, đợt 16): chỉ SuperAdmin; xóa là xóa cứng ---
+// --- Đánh giá sản phẩm (admin: xem, phản hồi, ẩn/kiểm duyệt, xóa) ---
 app.MapGet("/api/admin/evaluations", async (Guid? productId, int? rating, string? search, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("reviews", "view"), ("dashboard", "view"));
     if (error != null) return error;
     var result = await mediator.Send(new ListEvaluationsQuery(productId, rating, search, page ?? 1, pageSize ?? 10));
     return Results.Ok(result);
@@ -1850,15 +1880,47 @@ app.MapGet("/api/admin/evaluations", async (Guid? productId, int? rating, string
 .WithSummary("Admin xem đánh giá sản phẩm (lọc theo sản phẩm/số sao/từ khóa)")
 .WithTags("Admin - Quản trị");
 
+app.MapPost("/api/admin/evaluations/{id:guid}/reply", async (Guid id, ReplyEvaluationRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "reviews", "edit");
+    if (error != null) return error;
+    var result = await mediator.Send(new ReplyEvaluationCommand(id, request.Reply));
+    if (result.Success)
+    {
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_REPLY_EVALUATION", "Evaluation", id.ToString(),
+            null, new { request.Reply }, AuditLogWriter.ClientIp(httpContext));
+    }
+    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+})
+.WithName("AdminReplyEvaluation")
+.WithSummary("Admin gửi/cập nhật phản hồi cho đánh giá của khách hàng")
+.WithTags("Admin - Quản trị");
+
+app.MapPost("/api/admin/evaluations/{id:guid}/visibility", async (Guid id, SetEvaluationVisibilityRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "reviews", "edit");
+    if (error != null) return error;
+    var result = await mediator.Send(new SetEvaluationVisibilityCommand(id, request.IsHidden));
+    if (result.Success)
+    {
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_TOGGLE_EVALUATION_VISIBILITY", "Evaluation", id.ToString(),
+            null, new { request.IsHidden }, AuditLogWriter.ClientIp(httpContext));
+    }
+    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+})
+.WithName("AdminSetEvaluationVisibility")
+.WithSummary("Admin ẩn/hiện đánh giá vi phạm (cập nhật lại Rating/ReviewCount)")
+.WithTags("Admin - Quản trị");
+
 app.MapDelete("/api/admin/evaluations/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "reviews", "delete");
     if (error != null) return error;
     var result = await mediator.Send(new DeleteEvaluationCommand(id));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_EVALUATION", "Evaluation", id.ToString(),
-            null, null, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_EVALUATION", "Evaluation", id.ToString(),
+            null, null, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1869,7 +1931,8 @@ app.MapDelete("/api/admin/evaluations/{id:guid}", async (Guid id, HttpContext ht
 // --- Trả hàng / hoàn tiền (admin) ---
 app.MapGet("/api/admin/returns", async (string? status, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (_, error) = await AdminGuard.RequireAnyPermissionAsync(httpContext, dbContext,
+        ("returns", "view"), ("dashboard", "view"));
     if (error != null) return error;
     var result = await mediator.Send(new ListReturnRequestsQuery(null, null, status, AdminView: true));
     return Results.Ok(result);
@@ -1880,13 +1943,13 @@ app.MapGet("/api/admin/returns", async (string? status, HttpContext httpContext,
 
 app.MapPost("/api/admin/returns/{id:guid}/resolve", async (Guid id, ResolveReturnRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "returns", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new ResolveReturnRequestCommand(id, admin!.Id, request.Approve, request.AdminNote));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_RESOLVE_RETURN", "ReturnRequest", id.ToString(),
-            new { Status = "Pending" }, new { request.Approve, request.AdminNote }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin, "ADMIN_RESOLVE_RETURN", "ReturnRequest", id.ToString(),
+            new { Status = "Pending" }, new { request.Approve, request.AdminNote }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -1896,13 +1959,13 @@ app.MapPost("/api/admin/returns/{id:guid}/resolve", async (Guid id, ResolveRetur
 
 app.MapPost("/api/admin/refunds/{id:guid}/record", async (Guid id, RecordRefundRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
-    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    var (admin, error) = await AdminGuard.RequirePermissionAsync(httpContext, dbContext, "returns", "edit");
     if (error != null) return error;
     var result = await mediator.Send(new RecordRefundCommand(id, request.TransactionCode));
     if (result.Success)
     {
-        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_RECORD_REFUND", "RefundRecord", id.ToString(),
-            new { Status = "PendingRefund" }, new { Status = "Refunded", request.TransactionCode }, AdminGuard.ClientIp(httpContext));
+        await AuditLogWriter.WriteAuditAsync(dbContext, admin!, "ADMIN_RECORD_REFUND", "RefundRecord", id.ToString(),
+            new { Status = "PendingRefund" }, new { Status = "Refunded", request.TransactionCode }, AuditLogWriter.ClientIp(httpContext));
     }
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 })
@@ -2005,6 +2068,10 @@ public record CreateAdminUserRequest(string Email, string FullName, string Passw
 
 public record UpdateAdminUserRequest(string FullName, string? PhoneNumber, Guid AdminRoleId, bool IsLocked);
 
+public record ReplyEvaluationRequest(string Reply);
+
+public record SetEvaluationVisibilityRequest(bool IsHidden);
+
 /// <summary>
 /// Upload ảnh admin (đợt redesign form admin): validate + đường dẫn thư mục uploads
 /// + URL công khai trả về cho client. Không dùng thư viện ngoài — chỉ API .NET 8 sẵn có.
@@ -2014,21 +2081,18 @@ public static class UploadImageHelper
     /// <summary>Dung lượng tối đa 1 file ảnh: 5 MB.</summary>
     public const long MaxFileSizeBytes = 5L * 1024 * 1024;
 
-    private static readonly Dictionary<string, string> AllowedByExtension = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        [".png"] = "image/png",
-        [".jpg"] = "image/jpeg",
-        [".jpeg"] = "image/jpeg",
-        [".webp"] = "image/webp"
+        ".png", ".jpg", ".jpeg", ".jfif", ".webp", ".gif", ".avif"
     };
 
     /// <summary>Thư mục lưu ảnh: "uploads" dưới thư mục chạy của backend (trong container là /app/uploads).</summary>
     public static string GetUploadsRoot() => Path.Combine(AppContext.BaseDirectory, "uploads");
 
     /// <summary>
-    /// Validate file ảnh: bắt buộc có file, ≤ 5MB, extension + ContentType thuộc
-    /// PNG/JPEG/WebP và magic bytes đầu file khớp đúng định dạng đó.
-    /// Trả về (thông báo lỗi, extension đã chuẩn hóa thường) — lỗi = null khi hợp lệ.
+    /// Validate file ảnh theo magic bytes thật của nội dung file (không phụ thuộc cứng vào phần mở rộng
+    /// dễ bị trình duyệt/Shopee/Zalo lưu nhầm .webp thành .jpg hoặc .png thành .jpg).
+    /// Hỗ trợ PNG, JPEG, WebP, GIF, AVIF (≤ 5MB) và tự trả về đúng đuôi file thật từ magic bytes.
     /// </summary>
     public static (string? Error, string Extension) ValidateImage(IFormFile? file)
     {
@@ -2038,30 +2102,60 @@ public static class UploadImageHelper
             return ("File ảnh vượt quá 5MB. Vui lòng chọn ảnh nhỏ hơn.", string.Empty);
 
         var extension = Path.GetExtension(file.FileName ?? string.Empty).ToLowerInvariant();
-        if (!AllowedByExtension.TryGetValue(extension, out var expectedContentType))
+        if (!AllowedExtensions.Contains(extension))
             return ("Chỉ chấp nhận file ảnh .png, .jpg, .jpeg, .webp.", string.Empty);
-        if (!string.Equals(file.ContentType?.Trim(), expectedContentType, StringComparison.OrdinalIgnoreCase))
+
+        var contentType = file.ContentType?.Trim() ?? string.Empty;
+        if (string.Equals(contentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase))
             return ("Định dạng ảnh không hợp lệ. Chỉ chấp nhận PNG, JPEG, WebP.", string.Empty);
 
-        // Magic bytes: PNG 89 50 4E 47 0D 0A 1A 0A; JPEG FF D8 FF; WebP "RIFF"...."WEBP".
-        // Đọc tối đa 12 byte đầu — file rỗng đã bị loại ở trên nên luôn đọc được ít nhất 1 byte.
-        var header = new byte[12];
+        var isAllowedContentType = string.IsNullOrEmpty(contentType)
+            || string.Equals(contentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase)
+            || contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+        if (!isAllowedContentType)
+            return ("Định dạng ảnh không hợp lệ. Chỉ chấp nhận PNG, JPEG, WebP.", string.Empty);
+
+        // Đọc 16 byte đầu để nhận diện đúng định dạng thật từ magic bytes.
+        var header = new byte[16];
         using var stream = file.OpenReadStream();
         var read = stream.Read(header, 0, header.Length);
-        var valid = expectedContentType switch
-        {
-            "image/png" => read >= 8
-                && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
-                && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A,
-            "image/jpeg" => read >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
-            "image/webp" => read >= 12
-                && header[0] == (byte)'R' && header[1] == (byte)'I' && header[2] == (byte)'F' && header[3] == (byte)'F'
-                && header[8] == (byte)'W' && header[9] == (byte)'E' && header[10] == (byte)'B' && header[11] == (byte)'P',
-            _ => false
-        };
-        if (!valid)
+
+        var detectedExtension = DetectImageExtension(header, read);
+        if (detectedExtension == null)
             return ("Nội dung file không phải ảnh PNG/JPEG/WebP hợp lệ.", string.Empty);
-        return (null, extension);
+        return (null, detectedExtension);
+    }
+
+    private static string? DetectImageExtension(byte[] h, int read)
+    {
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if (read >= 8 && h[0] == 0x89 && h[1] == 0x50 && h[2] == 0x4E && h[3] == 0x47
+            && h[4] == 0x0D && h[5] == 0x0A && h[6] == 0x1A && h[7] == 0x0A)
+            return ".png";
+
+        // JPEG / JFIF / EXIF: FF D8 FF
+        if (read >= 3 && h[0] == 0xFF && h[1] == 0xD8 && h[2] == 0xFF)
+            return ".jpg";
+
+        // WebP: "RIFF" .... "WEBP"
+        if (read >= 12 && h[0] == (byte)'R' && h[1] == (byte)'I' && h[2] == (byte)'F' && h[3] == (byte)'F'
+            && h[8] == (byte)'W' && h[9] == (byte)'E' && h[10] == (byte)'B' && h[11] == (byte)'P')
+            return ".webp";
+
+        // GIF: "GIF87a" or "GIF89a"
+        if (read >= 6 && h[0] == (byte)'G' && h[1] == (byte)'I' && h[2] == (byte)'F'
+            && h[3] == (byte)'8' && (h[4] == (byte)'7' || h[4] == (byte)'9') && h[5] == (byte)'a')
+            return ".gif";
+
+        // AVIF / HEIF ISO-BMFF container: .... "ftyp" <brand>
+        if (read >= 12 && h[4] == (byte)'f' && h[5] == (byte)'t' && h[6] == (byte)'y' && h[7] == (byte)'p')
+        {
+            var brand = System.Text.Encoding.ASCII.GetString(h, 8, 4);
+            if (brand is "avif" or "avis" or "mif1" or "msf1" or "heic" or "heix")
+                return ".avif";
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -2090,7 +2184,7 @@ public static class UploadImageHelper
             ? forwardedProto.ToString() : http.Request.Scheme;
         var host = http.Request.Host.Host;
         var port = http.Request.Host.Port;
-        if (IsLocalHost(host) && port is 3000 or 3001 or 5173)
+        if (IsLocalHost(host) && (port is null or 80 or 3000 or 3001 or 5173))
         {
             port = int.TryParse(Environment.GetEnvironmentVariable("BACKEND_PORT"), out var backendPort)
                 ? backendPort : 5000;

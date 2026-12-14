@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MembershipPage } from '../components/membership/MembershipPage';
+import { MembershipPage } from '../features/membership/pages/MembershipPage';
 
 const meGold = {
   tier: 'Gold',

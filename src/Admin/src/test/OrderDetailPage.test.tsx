@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import AdminPage from '../components/admin/AdminPage';
-import { paymentStatusOf } from '../components/admin/OrderDetailPage';
+import AdminPage from '../layouts/AdminShell';
+import { paymentStatusOf } from '../features/orders/pages/OrderDetailPage';
 
 /**
  * Đợt 21 — Trang CHI TIẾT ĐƠN HÀNG riêng /orders/:code (bỏ Drawer).

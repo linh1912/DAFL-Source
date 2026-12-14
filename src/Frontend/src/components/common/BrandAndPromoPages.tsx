@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Tag, Copy, Sparkles, ArrowRight, Heart, ShoppingBag, Headphones } from 'lucide-react';
 import { Product, Voucher } from '../../../../Shared/types';
 import { formatPrice } from '../../utils/formatters';
-import { ProductCard } from '../product/ProductCard';
+import { ProductCard } from '../../features/products/components/ProductCard';
 
 export interface PromotionsPageProps {
   vouchers: Voucher[];

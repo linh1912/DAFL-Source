@@ -353,8 +353,9 @@ public class CheckoutCommandHandler : IRequestHandler<CheckoutCommand, ApiRespon
 
                     if (voucher.Code == "FORDEV")
                     {
-                        // Mã test PayOS: tổng thanh toán (kể cả phí ship) đưa về đúng 2.000đ
-                        discountAmount = Math.Max(0, subTotal + shippingFee - 2000m);
+                        // Mã test PayOS: miễn phí ship và đưa tiền hàng về đúng 2.000đ (tránh bị kẹp về 0đ)
+                        shippingFee = 0m;
+                        discountAmount = Math.Max(0, subTotal - 2000m);
                     }
                     else if (voucher.Code == "FREESHIP" || voucher.DiscountType == "FreeShip")
                     {

@@ -70,13 +70,18 @@ public class CreateReturnRequestCommandHandler : IRequestHandler<CreateReturnReq
 
     public async Task<ApiResponse<ReturnRequestDto>> Handle(CreateReturnRequestCommand request, CancellationToken ct)
     {
+        var requester = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
+        if (requester == null || requester.Role != "Customer")
+            return ApiResponse<ReturnRequestDto>.Fail("Chỉ khách hàng mới được tạo yêu cầu trả hàng.");
+
         var order = await _db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == request.OrderId, ct);
         if (order == null || order.UserId != request.UserId)
             return ApiResponse<ReturnRequestDto>.Fail("Không tìm thấy đơn hàng.");
-        // Chỉ tạo yêu cầu trong 7 ngày từ Delivered (§9.2).
-        if (order.Status != OrderStatus.Delivered || !order.DeliveredAt.HasValue
-            || order.DeliveredAt.Value.AddDays(7) < DateTime.UtcNow)
-            return ApiResponse<ReturnRequestDto>.Fail("Chỉ yêu cầu trả hàng trong 7 ngày kể từ khi đơn được giao.");
+        // Chỉ cho phép tạo yêu cầu trả hàng đối với đơn Đã giao / Hoàn tất trong vòng 7 ngày (§9.2).
+        var eligibleRefTime = order.DeliveredAt ?? order.CompletedAt ?? order.CreatedAt;
+        if ((order.Status != OrderStatus.Delivered && order.Status != OrderStatus.Completed)
+            || eligibleRefTime.AddDays(7) < DateTime.UtcNow)
+            return ApiResponse<ReturnRequestDto>.Fail("Chỉ khách hàng mới có thể yêu cầu trả hàng đối với đơn đã nhận / hoàn tất trong vòng 7 ngày.");
         var item = order.Items.FirstOrDefault(i => i.ProductId == request.ProductId);
         if (item == null)
             return ApiResponse<ReturnRequestDto>.Fail("Sản phẩm không thuộc đơn hàng này.");
@@ -101,11 +106,12 @@ public class CreateReturnRequestCommandHandler : IRequestHandler<CreateReturnReq
                 Status = "Pending", CreatedAt = now
             };
             _db.ReturnRequests.Add(ret);
+            var prevStatus = order.Status;
             order.Status = OrderStatus.ReturnRequested;
             _db.OrderStatusHistories.Add(new OrderStatusHistory
             {
                 Id = Guid.NewGuid(), OrderId = order.Id, Status = OrderStatus.ReturnRequested,
-                PreviousStatus = OrderStatus.Delivered, ChangedByUserId = request.UserId,
+                PreviousStatus = prevStatus, ChangedByUserId = request.UserId,
                 Note = $"Khách yêu cầu trả hàng: {item.ProductName} × {request.Quantity}. Lý do: {request.Reason.Trim()}",
                 Timestamp = now
             });
@@ -142,159 +148,6 @@ public class ListReturnRequestsQueryHandler : IRequestHandler<ListReturnRequests
             return CreateReturnRequestCommandHandler.ToDto(r, r.Order?.OrderDisplayCode,
                 refund?.Amount ?? 0, refund?.Status, refund?.Id);
         }).ToList());
-    }
-}
-
-/// <summary>
-/// Admin duyệt trả hàng (§9.2): hoàn kho cho sản phẩm đủ điều kiện bán lại, trừ điểm đã cộng tương ứng,
-/// hoàn điểm đã dùng, nhả lượt voucher nếu trả toàn bộ, tạo RefundRecord "Chờ hoàn tiền".
-/// Từ chối: bắt buộc ghi lý do, đơn quay về Delivered.
-/// </summary>
-public record ResolveReturnRequestCommand(Guid ReturnId, Guid AdminId, bool Approve, string? AdminNote)
-    : IRequest<ApiResponse<string>>;
-
-public class ResolveReturnRequestCommandValidator : AbstractValidator<ResolveReturnRequestCommand>
-{
-    public ResolveReturnRequestCommandValidator()
-    {
-        RuleFor(x => x.AdminNote).NotEmpty().When(x => !x.Approve)
-            .WithMessage("Từ chối yêu cầu trả hàng bắt buộc phải ghi lý do.");
-        RuleFor(x => x.AdminNote).MaximumLength(500).WithMessage("Ghi chú tối đa 500 ký tự.");
-    }
-}
-
-public class ResolveReturnRequestCommandHandler : IRequestHandler<ResolveReturnRequestCommand, ApiResponse<string>>
-{
-    private readonly AppDbContext _db;
-    public ResolveReturnRequestCommandHandler(AppDbContext db) => _db = db;
-
-    public async Task<ApiResponse<string>> Handle(ResolveReturnRequestCommand request, CancellationToken ct)
-    {
-        var strategy = _db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
-        {
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
-            try
-            {
-                var ret = await _db.ReturnRequests.Include(r => r.Order).ThenInclude(o => o!.Items)
-                    .FirstOrDefaultAsync(r => r.Id == request.ReturnId, ct);
-                if (ret == null || ret.Order == null)
-                {
-                    await tx.RollbackAsync(ct);
-                    return ApiResponse<string>.Fail("Không tìm thấy yêu cầu trả hàng.");
-                }
-                if (ret.Status != "Pending")
-                {
-                    await tx.RollbackAsync(ct);
-                    return ApiResponse<string>.Fail("Yêu cầu trả hàng đã được xử lý trước đó.");
-                }
-                var order = ret.Order;
-                var now = DateTime.UtcNow;
-
-                if (!request.Approve)
-                {
-                    ret.Status = "Rejected";
-                    ret.AdminNote = request.AdminNote!.Trim();
-                    ret.ResolvedAt = now;
-                    order.Status = OrderStatus.Delivered; // quay về trạng thái trước đó (§9.2)
-                    _db.OrderStatusHistories.Add(new OrderStatusHistory
-                    {
-                        Id = Guid.NewGuid(), OrderId = order.Id, Status = OrderStatus.Delivered,
-                        PreviousStatus = OrderStatus.ReturnRequested, ChangedByUserId = request.AdminId,
-                        Note = $"Admin từ chối yêu cầu trả hàng ({ret.ProductName}). Lý do: {request.AdminNote.Trim()}",
-                        Timestamp = now
-                    });
-                    await _db.SaveChangesAsync(ct);
-                    await tx.CommitAsync(ct);
-                    return ApiResponse<string>.Ok("Đã từ chối yêu cầu trả hàng. Đơn quay về trạng thái Đã giao.");
-                }
-
-                ret.Status = "Approved";
-                ret.AdminNote = request.AdminNote?.Trim();
-                ret.ResolvedAt = now;
-
-                var item = order.Items.First(i => i.ProductId == ret.ProductId);
-                var refundAmount = item.UnitPrice * ret.Quantity;
-                // Trả toàn bộ = sau khi duyệt yêu cầu này, mọi dòng của đơn đều đã trả đủ số lượng.
-                var approvedQty = await _db.ReturnRequests
-                    .Where(r => r.OrderId == order.Id && r.Status == "Approved")
-                    .GroupBy(r => r.ProductId)
-                    .Select(g => new { ProductId = g.Key, Qty = g.Sum(r => r.Quantity) })
-                    .ToDictionaryAsync(x => x.ProductId, x => x.Qty, ct);
-                var isFullReturn = order.Items.All(i =>
-                    (approvedQty.GetValueOrDefault(i.ProductId) + (i.ProductId == ret.ProductId ? ret.Quantity : 0)) >= i.Quantity);
-
-                // Hoàn kho cho sản phẩm đạt điều kiện bán lại.
-                var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == ret.ProductId, ct);
-                if (product != null) product.Stock += ret.Quantity;
-
-                // Trừ điểm đã cộng tương ứng với phần trả (tỉ lệ theo tiền hàng trả / tiền hàng đơn).
-                if (order.PointsEarned > 0 && order.UserId.HasValue)
-                {
-                    var goodsTotal = order.SubTotal - order.DiscountAmount - order.PointsDiscount;
-                    var revoke = goodsTotal > 0
-                        ? (int)Math.Floor(order.PointsEarned * (refundAmount / goodsTotal))
-                        : 0;
-                    await MembershipService.RevokeEarnedPointsAsync(_db, order.UserId.Value, order.Id, revoke, ct);
-                }
-                // Hoàn điểm đã dùng + nhả lượt voucher nếu trả toàn bộ.
-                if (isFullReturn && order.UserId.HasValue)
-                {
-                    await MembershipService.ReleaseOrderBenefitsAsync(_db, order, ct);
-                }
-
-                _db.RefundRecords.Add(new RefundRecord
-                {
-                    Id = Guid.NewGuid(), ReturnRequestId = ret.Id, OrderId = order.Id,
-                    Amount = refundAmount, Status = "PendingRefund", CreatedAt = now
-                });
-                order.Status = OrderStatus.Delivered;
-                _db.OrderStatusHistories.Add(new OrderStatusHistory
-                {
-                    Id = Guid.NewGuid(), OrderId = order.Id, Status = OrderStatus.Delivered,
-                    PreviousStatus = OrderStatus.ReturnRequested, ChangedByUserId = request.AdminId,
-                    Note = $"Admin duyệt trả hàng ({ret.ProductName} × {ret.Quantity}). Hoàn tiền {refundAmount:N0}đ — trạng thái: Chờ hoàn tiền.",
-                    Timestamp = now
-                });
-                await _db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-                return ApiResponse<string>.Ok($"Đã duyệt trả hàng. Số tiền hoàn {refundAmount:N0}đ đang ở trạng thái Chờ hoàn tiền (admin hoàn ngoài hệ thống rồi nhập mã giao dịch).");
-            }
-            catch (Exception ex)
-            {
-                await tx.RollbackAsync(ct);
-                return ApiResponse<string>.Fail("Không thể xử lý yêu cầu trả hàng: " + ex.Message);
-            }
-        });
-    }
-}
-
-/// <summary>Admin ghi nhận đã hoàn tiền (§9.2): nhập mã giao dịch hoàn → RefundRecord sang "Đã hoàn tiền".</summary>
-public record RecordRefundCommand(Guid RefundId, string TransactionCode) : IRequest<ApiResponse<string>>;
-
-public class RecordRefundCommandValidator : AbstractValidator<RecordRefundCommand>
-{
-    public RecordRefundCommandValidator()
-    {
-        RuleFor(x => x.TransactionCode).NotEmpty().Length(3, 100).WithMessage("Mã giao dịch hoàn tiền phải có từ 3 đến 100 ký tự.");
-    }
-}
-
-public class RecordRefundCommandHandler : IRequestHandler<RecordRefundCommand, ApiResponse<string>>
-{
-    private readonly AppDbContext _db;
-    public RecordRefundCommandHandler(AppDbContext db) => _db = db;
-
-    public async Task<ApiResponse<string>> Handle(RecordRefundCommand request, CancellationToken ct)
-    {
-        var refund = await _db.RefundRecords.FirstOrDefaultAsync(r => r.Id == request.RefundId, ct);
-        if (refund == null) return ApiResponse<string>.Fail("Không tìm thấy bản ghi hoàn tiền.");
-        if (refund.Status == "Refunded") return ApiResponse<string>.Fail("Khoản hoàn tiền này đã được ghi nhận trước đó.");
-        refund.Status = "Refunded";
-        refund.TransactionCode = request.TransactionCode.Trim();
-        refund.RefundedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
-        return ApiResponse<string>.Ok("Đã ghi nhận hoàn tiền.");
     }
 }
 

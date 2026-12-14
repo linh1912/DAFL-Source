@@ -26,6 +26,13 @@ public class GetMembershipQueryHandler : IRequestHandler<GetMembershipQuery, Api
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
         if (user == null) return ApiResponse<MembershipDto>.Fail("Không tìm thấy tài khoản.");
+        var prevSpent = user.TotalSpent12m;
+        var prevTier = user.MembershipTier;
+        await MembershipService.SyncUserTierAsync(_db, user, ct, allowDowngrade: false);
+        if (user.TotalSpent12m != prevSpent || user.MembershipTier != prevTier)
+        {
+            await _db.SaveChangesAsync(ct);
+        }
         var configs = await MembershipService.GetConfigsAsync(_db, ct);
         var config = MembershipService.ConfigFor(configs, user.MembershipTier);
         var next = configs.Where(c => c.MinSpent > config.MinSpent).OrderBy(c => c.MinSpent).FirstOrDefault();

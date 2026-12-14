@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { ReviewForm } from '../components/product/ReviewForm';
+import { ReviewForm } from '../features/products/components/ReviewForm';
 
 function mockReviewFetch(body: unknown, status = 200) {
   globalThis.fetch = vi.fn(() =>

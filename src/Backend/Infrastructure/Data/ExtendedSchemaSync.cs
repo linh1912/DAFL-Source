@@ -44,7 +44,11 @@ public static class ExtendedSchemaSync
         (typeof(Order), nameof(Order.InternalNote)), (typeof(Order), nameof(Order.DeliveredAt)),
         (typeof(Order), nameof(Order.CompletedAt)),
         (typeof(OrderStatusHistory), nameof(OrderStatusHistory.PreviousStatus)),
-        (typeof(OrderStatusHistory), nameof(OrderStatusHistory.ChangedByUserId))
+        (typeof(OrderStatusHistory), nameof(OrderStatusHistory.ChangedByUserId)),
+        (typeof(Evaluation), nameof(Evaluation.OrderId)),
+        (typeof(Evaluation), nameof(Evaluation.IsHidden)),
+        (typeof(Evaluation), nameof(Evaluation.AdminReply)),
+        (typeof(Evaluation), nameof(Evaluation.AdminRepliedAt))
     };
 
     public static async Task EnsureExtendedSchemaAsync(AppDbContext context, ILogger logger)

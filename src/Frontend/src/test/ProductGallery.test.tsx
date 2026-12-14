@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ProductGallery } from '../components/product/ProductGallery';
+import { ProductGallery } from '../features/products/components/ProductGallery';
 import { IMAGE_PLACEHOLDER, resolveGalleryImages } from '../utils/images';
 
 const IMAGES = ['https://img/1.jpg', 'https://img/2.jpg', 'https://img/3.jpg'];

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { CheckoutForm } from '../components/checkout/CheckoutForm';
+import { CheckoutForm } from '../features/checkout/components/CheckoutForm';
 import { User, UserAddress } from '../../../Shared/types';
 
 describe('Checkout & Order Module - CheckoutForm Component', () => {

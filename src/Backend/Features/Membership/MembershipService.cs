@@ -172,31 +172,64 @@ public static class MembershipService
         }
     }
 
-    /// <summary>Tính lại TotalSpent12m từ các đơn Completed trong 12 tháng gần nhất (không tính ship, không tính phần trả bằng điểm).</summary>
+    /// <summary>Tính lại TotalSpent12m từ các đơn Completed trong 12 tháng gần nhất (trừ đơn hủy, trừ giá trị đã duyệt trả hàng).</summary>
     public static async Task<decimal> RecalculateSpent12mAsync(AppDbContext db, Guid userId, CancellationToken ct)
     {
         var from = DateTime.UtcNow.AddMonths(-12);
-        // Cộng ở client: SQLite không Sum được decimal phía server (Postgres thì được).
-        var spent = (await db.Orders
+        var completedOrders = await db.Orders
+            .AsNoTracking()
             .Where(o => o.UserId == userId && o.Status == OrderStatus.Completed && o.CompletedAt.HasValue && o.CompletedAt.Value >= from)
-            .Select(o => o.SubTotal - o.DiscountAmount - o.PointsDiscount).ToListAsync(ct)).Sum();
-        return Math.Max(0, spent);
+            .Select(o => new { o.Id, o.SubTotal, o.DiscountAmount, o.PointsDiscount, o.TotalAmount })
+            .ToListAsync(ct);
+
+        if (completedOrders.Count == 0) return 0m;
+
+        var orderIds = completedOrders.Select(o => o.Id).ToList();
+        var refundedByOrder = (await db.RefundRecords
+            .AsNoTracking()
+            .Where(r => orderIds.Contains(r.OrderId) && r.ReturnRequest != null && r.ReturnRequest.Status == "Approved")
+            .Select(r => new { r.OrderId, r.Amount })
+            .ToListAsync(ct))
+            .GroupBy(x => x.OrderId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+        decimal total = 0m;
+        foreach (var o in completedOrders)
+        {
+            var goods = Math.Max(0m, o.SubTotal - o.DiscountAmount - o.PointsDiscount);
+            if (goods == 0m && o.TotalAmount > 0m) goods = o.TotalAmount;
+            var refunded = refundedByOrder.GetValueOrDefault(o.Id, 0m);
+            total += Math.Max(0m, goods - refunded);
+        }
+        return total;
     }
 
-    /// <summary>Nâng hạng ngay khi chạm ngưỡng cao hơn (§5.3). Trả về hạng mới (null nếu không đổi).
-    /// Hạ hạng KHÔNG làm ở đây — chỉ job xét lại hằng ngày, tối đa 1 bậc/kỳ.</summary>
-    public static async Task<string?> EvaluateTierUpgradeAsync(AppDbContext db, User user, CancellationToken ct)
+    /// <summary>Đồng bộ lại TotalSpent12m & MembershipTier theo bảng ngưỡng hiện hành. Trả về tên hạng mới nếu được nâng hạng.</summary>
+    public static async Task<string?> SyncUserTierAsync(
+        AppDbContext db,
+        User user,
+        CancellationToken ct,
+        decimal extraCompletedGoods = 0m,
+        bool allowDowngrade = false)
     {
         var configs = await GetConfigsAsync(db, ct);
-        user.TotalSpent12m = await RecalculateSpent12mAsync(db, user.Id, ct);
+        user.TotalSpent12m = await RecalculateSpent12mAsync(db, user.Id, ct) + Math.Max(0m, extraCompletedGoods);
         var target = TierForSpent(configs, user.TotalSpent12m);
         if (TierRank(target) > TierRank(user.MembershipTier))
         {
             user.MembershipTier = target;
             return target;
         }
+        if (allowDowngrade && TierRank(target) < TierRank(user.MembershipTier))
+        {
+            user.MembershipTier = target;
+        }
         return null;
     }
+
+    /// <summary>Nâng hạng ngay khi chạm ngưỡng cao hơn (§5.3). Trả về hạng mới (null nếu không đổi).</summary>
+    public static Task<string?> EvaluateTierUpgradeAsync(AppDbContext db, User user, CancellationToken ct)
+        => SyncUserTierAsync(db, user, ct, extraCompletedGoods: 0m, allowDowngrade: false);
 
     /// <summary>Nhả quyền lợi của 1 đơn bị hủy/hết hạn/trả toàn bộ: nhả lượt voucher + hoàn điểm đã dùng.
     /// Idempotent: mỗi thứ chỉ nhả 1 lần (kiểm tra PromotionUsage / REFUND đã tồn tại cho đơn).</summary>

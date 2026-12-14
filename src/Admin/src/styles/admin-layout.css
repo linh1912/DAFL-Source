@@ -1,0 +1,3151 @@
+/* ============================================================
+ * DAFL Admin — giao diện kiểu Spark Admin.
+ * Mọi class đều nằm dưới tiền tố `.spark-admin` để không đụng
+ * style của shop (localhost:3000). Chỉ đổi giao diện, không đổi
+ * hành vi/handler/API nào của AdminPage.
+ * ============================================================ */
+
+.spark-admin {
+  --sa-green-dark: #166534;
+  --sa-green: #166534;
+  --sa-green-bright: #b4f105;
+  --sa-lime: #bff53c;
+  --sa-sidebar-bg: #0e2a1f;
+  --sa-page-bg: #f2f6f2;
+  --sa-card-border: #e2e9e3;
+  --sa-text: #111827;
+  --sa-muted: #6b7280;
+  --sa-danger: #b42318;
+  --sa-primary: #166534;
+  --sa-primary-hover: #14532d;
+  --sa-input-border: #cdd8cf;
+  --sa-focus-ring: 0 0 0 3px rgba(22,101,52,.15);
+  --sa-shadow-card: 0 1px 2px rgba(0,0,0,.04);
+  /* Đợt 21 — danh sách Đơn hàng (KHÔNG có dark mode trong admin: chỉ có các
+     biến sáng này; style mới dùng biến/token, không hard-code màu lẻ trừ
+     các màu pill đã có sẵn trong hệ pill). */
+  --sa-orders-header-bg: #eef4f0;
+  --sa-orders-row-hover: #f7faf7;
+  display: flex;
+  min-height: 100vh;
+  background: var(--sa-page-bg);
+  color: var(--sa-text);
+  font-family: var(--sa-font, 'Inter', system-ui, sans-serif);
+  font-size: 1rem;
+  text-align: left;
+}
+
+.spark-admin *,
+.spark-admin *::before,
+.spark-admin *::after {
+  box-sizing: border-box;
+}
+
+/* ---------- Sidebar TỐI (đợt 23, ĐẢO NGƯỢC đợt 22 sáng: bỏ toàn bộ
+   style sáng #FFFFFF/11px-uppercase/#15803D; nền phẳng #0E2A1F (đợt 26 bỏ gradient đợt 20), chỉ sửa những gì spec đợt 23 liệt kê.
+   Một font duy nhất Inter cho toàn bộ menu (cha + con + Tổng quan + chân
+   sidebar — rule .sa-sidebar * bên dưới ép font, không trộn font).
+   Tiêu đề nhóm 15px/600 #e6f0ea (tương phản 13.15–15.68 trên nền tối phẳng,
+   WCAG AA); menu con 14px/500 #b9cdc0 (9.17–10.93, WCAG AA); active nền
+   xanh đậm + chữ lime #bff53c + thanh lime 3px; badge giữ cam sáng;
+   KHÔNG còn chế độ thu về cột icon) ---------- */
+.spark-admin .sa-sidebar {
+  width: 256px;
+  flex-shrink: 0;
+  background: #0E2A1F;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  color: #d7e5db;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 40;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  transition: width 200ms ease-out, opacity 200ms ease-out, visibility 0s linear 0s, border-right-color 200ms ease-out;
+}
+/* Thống nhất 1 font Inter cho toàn bộ menu (đợt 23 §1): mọi phần tử trong
+   sidebar kế thừa đúng font sidebar, kể cả <button>. */
+.spark-admin .sa-sidebar,
+.spark-admin .sa-sidebar * {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Sidebar ẩn hẳn (chỉ desktop ≥960px — đợt 23 đổi breakpoint drawer
+   1024 → 960): co về 0, nội dung giãn ra mượt 200ms. */
+@media (min-width: 960px) {
+  .spark-admin.sa-sidebar-hidden .sa-sidebar {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    border-right-color: transparent;
+    transition: width 200ms ease-out, opacity 200ms ease-out, visibility 0s linear 200ms, border-right-color 200ms ease-out;
+  }
+}
+
+/* ---------- Logo ---------- */
+.spark-admin .sa-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 64px;
+  min-height: 64px;
+  padding: 0 20px;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: #f2f7f3;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 180ms ease-out;
+}
+.spark-admin .sa-logo:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.spark-admin .sa-logo:hover .sa-logo-star {
+  filter: brightness(1.08);
+}
+.spark-admin .sa-logo-star {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: #16a34a;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.spark-admin .sa-logo-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Danh sách menu ---------- */
+.spark-admin .sa-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 12px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.spark-admin .sa-nav::-webkit-scrollbar {
+  width: 6px;
+}
+.spark-admin .sa-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+.spark-admin .sa-nav::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+.spark-admin .sa-sidebar:hover .sa-nav {
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+.spark-admin .sa-sidebar:hover .sa-nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+}
+/* Mờ dần 2 mép vùng cuộn (chỉ khi còn nội dung bị che — class do JS bật). */
+.spark-admin .sa-nav.sa-nav-fade-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 100%);
+}
+.spark-admin .sa-nav.sa-nav-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 16px), transparent 100%);
+}
+.spark-admin .sa-nav.sa-nav-fade-top.sa-nav-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+}
+
+/* Ngắt nhóm 14px (đợt 23 §2: 12–16px): Tổng quan cách nhóm đầu 14px,
+   nhóm cách nhóm 14px, một nhịp duy nhất. */
+.spark-admin .sa-nav-group {
+  margin-top: 16px;
+}
+.spark-admin .sa-nav-overview {
+  margin-bottom: 0;
+}
+/* Tiêu đề nhóm — DROPDOWN (đợt 23 §2, đảo quyết định đợt 22): 15px/600,
+   KHÔNG in hoa, letter-spacing bình thường, màu #e6f0ea trên nền tối
+   (tương phản 13.15–15.68, WCAG AA), padding 10px 12px. Chevron Lucide ở
+   phía PHẢI, màu trung tính #8aa396 (tương phản 5.67–6.75, WCAG AA),
+   xoay 180° khi mở. CHÚ Ý: menu cha KHÔNG đổi màu khi con đang active
+   (không có rule .sa-open nào đổi màu tiêu đề). */
+.spark-admin .sa-nav-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #e6f0ea;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+.spark-admin .sa-nav-group-title:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+.spark-admin .sa-nav-group-title:focus {
+  outline: none;
+}
+.spark-admin .sa-nav-group-title:focus-visible {
+  outline: 2px solid #bff53c;
+  outline-offset: 2px;
+}
+/* Chevron phải: xoay 180° (chỉ xuống → chỉ lên) khi nhóm mở, ~200ms. */
+.spark-admin .sa-nav-group-chevron {
+  flex-shrink: 0;
+  color: #8aa396;
+  transition: transform 200ms ease-out;
+}
+.spark-admin .sa-nav-group.sa-open .sa-nav-group-chevron {
+  transform: rotate(180deg);
+}
+/* Vùng mục con: mở/thu mượt ~200ms ease-out bằng grid-rows (không dùng
+   max-height cố định); khi đóng thì visibility:hidden nên không tab tới được.
+   Đợt 23 §3: thụt vào so với menu cha — margin-left 12px + đường dọc mảnh
+   border-left 1px mờ nối bên trái, chữ mục con bắt đầu ở 12+1+12 = 25px
+   (tiêu đề nhóm ở 12px → thụt 13px, trong khoảng 12–16px). */
+.spark-admin .sa-nav-group-items {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  transition: grid-template-rows 200ms ease-out, visibility 0s linear 0s;
+}
+.spark-admin .sa-nav-group-items-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.spark-admin .sa-nav-group:not(.sa-open) .sa-nav-group-items {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 200ms ease-out, visibility 0s linear 200ms;
+}
+
+/* Mục menu con + mục đơn "Tổng quan" (đợt 23 §3–§4): CÙNG 14px/500 —
+   Tổng quan đúng bằng menu con, không dùng cỡ chữ menu cha. Màu #b9cdc0
+   dịu hơn menu cha (tương phản 9.17–10.93 trên nền tối, WCAG AA);
+   padding 8px 12px, bo góc 8px. */
+.spark-admin .sa-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  text-align: left;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
+  padding: 8px 12px;
+  margin-bottom: 4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #b9cdc0;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 180ms ease-out, color 180ms ease-out;
+}
+.spark-admin .sa-nav-btn:last-child {
+  margin-bottom: 0;
+}
+.spark-admin .sa-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spark-admin .sa-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6f0ea;
+}
+.spark-admin .sa-nav-btn:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+/* Mục menu đang focus: KHÔNG dùng viền xanh mặc định của trình duyệt (bấm
+   chuột không hiện viền — sửa 18.1). Chỉ hiện vòng sáng khi đi bằng bàn phím:
+   viền lime #bff53c (đợt 23: xanh lá đậm #15803D chìm trên nền tối nên đổi
+   sang lime; tương phản 11.93–14.22 trên nền tối phẳng, nhìn rõ). */
+.spark-admin .sa-nav-btn:focus {
+  outline: none;
+}
+.spark-admin .sa-nav-btn:focus-visible {
+  outline: 2px solid #bff53c;
+  outline-offset: 2px;
+}
+
+/* Mục đang chọn (CHỈ mục con hoặc Tổng quan mới có active — menu cha
+   không đổi màu): nền xanh đậm rgba(22,163,74,0.22) + chữ lime #bff53c
+   (tương phản 9.69 trên nền active đã blend #0d3c22, WCAG AA) +
+   thanh nhấn lime 3×18px ở mép trái. */
+.spark-admin .sa-nav-btn.sa-active {
+  background: rgba(22, 163, 74, 0.22);
+  color: #bff53c;
+  font-weight: 600;
+}
+.spark-admin .sa-nav-btn.sa-active:hover {
+  background: rgba(22, 163, 74, 0.22);
+}
+.spark-admin .sa-nav-btn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 999px;
+  background: #bff53c;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+.spark-admin .sa-nav-btn.sa-active::before {
+  opacity: 1;
+}
+
+/* Badge đếm (đợt 23 §6): giữ ở mép phải, cao 20px, font 12px, bo tròn,
+   căn giữa dọc với chữ. GIỮ CAM SÁNG trên nền tối — nền #FEF3C7 + chữ
+   #92400E (tương phản 6.37 trên nền badge) nên badge vẫn nổi trên sidebar
+   tối và tách bạch vai trò "cảnh báo số lượng" với lime "đang chọn";
+   badge giữ NGUYÊN màu cam ngay cả trên mục đang chọn. */
+@keyframes sa-badge-pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.spark-admin .sa-nav-badge {
+  margin-left: auto;
+  margin-right: -8px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-feature-settings: 'tnum';
+  text-align: center;
+  animation: sa-badge-pop 240ms ease-out;
+}
+
+/* ---------- Chân sidebar: thẻ admin + menu bật lên phía trên (đợt 23:
+   về nền TỐI theo sidebar — thẻ nền trắng/viền nhạt đợt 22 đã bỏ; chữ
+   tên #e6f0ea, email #b9cdc0; menu bật lên nền xanh đen đậm) ---------- */
+.spark-admin .sa-sidebar-user {
+  position: relative;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 12px;
+}
+.spark-admin .sa-sidebar-user-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6f0ea;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 180ms ease-out;
+}
+.spark-admin .sa-sidebar-user-card:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.spark-admin .sa-sidebar-user-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.spark-admin .sa-sidebar-user-name {
+  display: block;
+  color: #e6f0ea;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spark-admin .sa-sidebar-user-email {
+  display: block;
+  color: #b9cdc0;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spark-admin .sa-sidebar-user-chevron {
+  flex-shrink: 0;
+  color: #8aa396;
+  font-size: 12px;
+  line-height: 1;
+}
+.spark-admin .sa-sidebar-user-menu {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0e2a1f;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+}
+.spark-admin .sa-sidebar-user-menu button {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #d7e5db;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+.spark-admin .sa-sidebar-user-menu button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+.spark-admin .sa-sidebar-user-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.spark-admin .sa-sidebar-user-menu-logout {
+  color: #f87171;
+}
+
+/* Avatar tròn chữ cái đầu — màu nền hash theo tên (topbar/bảng dùng -sm). */
+.spark-admin .sa-avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--sa-green-dark);
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.spark-admin .sa-avatar.sa-avatar-sm {
+  width: 32px;
+  height: 32px;
+  font-size: 0.85rem;
+}
+/* Avatar ở chân sidebar: nền lime mờ + chữ lime (trên nền tối). */
+.spark-admin .sa-avatar.sa-sidebar-avatar {
+  background: rgba(191, 245, 60, 0.16);
+  color: #bff53c;
+}
+
+/* Tôn trọng prefers-reduced-motion: tắt trượt/dịch chữ/nhấp badge. */
+@media (prefers-reduced-motion: reduce) {
+  .spark-admin .sa-sidebar,
+  .spark-admin .sa-sidebar *,
+  .spark-admin .sa-nav-btn,
+  .spark-admin .sa-nav-label,
+  .spark-admin .sa-nav-badge,
+  .spark-admin .sa-nav-group-title,
+  .spark-admin .sa-nav-group-chevron,
+  .spark-admin .sa-nav-group-items,
+  .spark-admin .sa-logo {
+    transition: none !important;
+    animation: none !important;
+  }
+  }
+
+/* ---------- Khung chính + Topbar ---------- */
+.spark-admin .sa-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.spark-admin .sa-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #fff;
+  border-bottom: 1px solid var(--sa-card-border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+}
+
+.spark-admin .sa-topbar-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #374151;
+  font-size: 1.15rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.spark-admin .sa-topbar-btn:hover {
+  background: #f3f4f6;
+}
+
+.spark-admin .sa-topbar-spacer {
+  flex: 1;
+}
+
+.spark-admin .sa-notif-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sa-green-bright);
+  border: 2px solid #fff;
+}
+
+.spark-admin .sa-popover-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.spark-admin .sa-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 330px;
+  max-width: 86vw;
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+  z-index: 50;
+  overflow: hidden;
+}
+
+.spark-admin .sa-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.spark-admin .sa-popover-head button {
+  border: none;
+  background: none;
+  color: var(--sa-green-dark);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.spark-admin .sa-notif-item {
+  padding: 12px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 0.9rem;
+}
+
+.spark-admin .sa-notif-item:last-child {
+  border-bottom: none;
+}
+
+.spark-admin .sa-notif-item.sa-unread {
+  background: #f7fee7;
+}
+
+.spark-admin .sa-notif-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.spark-admin .sa-notif-msg {
+  color: #4b5563;
+  line-height: 1.45;
+}
+
+.spark-admin .sa-notif-time {
+  color: var(--sa-muted);
+  font-size: 0.78rem;
+  margin-top: 4px;
+}
+
+.spark-admin .sa-popover-empty {
+  padding: 18px 14px;
+  text-align: center;
+  color: var(--sa-muted);
+  font-size: 0.9rem;
+}
+
+.spark-admin .sa-topbar-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 2px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--sa-text);
+}
+
+.spark-admin .sa-topbar-user-name {
+  max-width: 160px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Đợt 21: menu tài khoản topbar gọn (chỉ 2 mục) ---------- */
+.spark-admin .sa-topbar-user-menu {
+  width: 220px;
+  padding: 6px;
+}
+.spark-admin .sa-topbar-user-menu-item {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sa-text);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.spark-admin .sa-topbar-user-menu-item:hover {
+  background: #f1f5f9;
+}
+.spark-admin .sa-topbar-user-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: #e5e7eb;
+}
+.spark-admin .sa-topbar-user-menu-logout {
+  color: var(--sa-danger);
+}
+.spark-admin .sa-topbar-user-menu-logout:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+/* ---------- Nội dung: tràn full màn hình (không giới hạn 1240px) ---------- */
+.spark-admin .sa-content {
+  padding: 24px 24px 40px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+/* ---------- Khung ngoài: app Admin riêng cũng phải tràn full màn hình ----------
+   Đây mới là chỗ giới hạn thật sự: App.tsx bọc toàn bộ app Admin trong
+   <div class="app-container admin-only-app">, mà .app-container trong
+   index.css bị giới hạn max-width: 1280px + margin auto nên cả trang Admin
+   bị bó vào giữa màn hình (thừa 2 khoảng trắng 2 bên) dù .sa-content bên
+   trong đã bỏ giới hạn. Chỉ sửa ở chế độ admin-riêng, không đụng shop. */
+.app-container.admin-only-app {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.spark-admin .sa-pagehead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.spark-admin .sa-pagehead h1 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  color: var(--sa-text);
+  margin: 0 0 4px;
+}
+
+.spark-admin .sa-pagehead p {
+  margin: 0;
+  color: var(--sa-muted);
+  font-size: 13px;
+}
+
+.spark-admin .sa-error {
+  color: #c62828;
+  font-size: 0.95rem;
+}
+
+.spark-admin .sa-muted-text {
+  color: var(--sa-muted);
+  font-size: 0.92rem;
+}
+
+/* ---------- Nút / form ---------- */
+.spark-admin .sa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--sa-primary, #166534);
+  background: var(--sa-primary, #166534);
+  color: #fff;
+  font-family: var(--sa-font, 'Be Vietnam Pro', 'Inter', system-ui, sans-serif);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.spark-admin .sa-btn:hover {
+  background: var(--sa-primary-hover, #14532d);
+}
+
+.spark-admin .sa-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Loading: spinner thay chữ, nút không đổi kích thước. */
+.spark-admin .sa-btn--loading {
+  pointer-events: none;
+}
+.spark-admin .sa-btn-spinner {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: sa-spin 700ms linear infinite;
+}
+@keyframes sa-spin {
+  to { transform: rotate(360deg); }
+}
+
+.spark-admin .sa-btn-ghost {
+  background: #fff;
+  color: var(--sa-text);
+  border-color: var(--sa-input-border, #cdd8cf);
+}
+
+.spark-admin .sa-btn-ghost:hover {
+  background: #f9fafb;
+}
+
+.spark-admin .sa-btn-danger {
+  background: var(--sa-danger);
+  border-color: var(--sa-danger);
+}
+
+.spark-admin .sa-btn-danger:hover {
+  background: #7f1d1d;
+}
+
+.spark-admin .sa-btn-danger-ghost {
+  background: #fff;
+  color: var(--sa-danger);
+  border-color: #fecaca;
+}
+
+.spark-admin .sa-btn-danger-ghost:hover {
+  background: #fef2f2;
+}
+
+.spark-admin .sa-input,
+.spark-admin select.sa-input,
+.spark-admin textarea.sa-input {
+  height: 38px;
+  font-size: 14px;
+  padding: 0 12px;
+  border: 1px solid var(--sa-input-border, #cdd8cf);
+  border-radius: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  background: #fff;
+  color: var(--sa-text);
+}
+.spark-admin textarea.sa-input {
+  height: auto;
+  min-height: 38px;
+  padding: 8px 12px;
+}
+
+.spark-admin .sa-input:focus {
+  outline: none;
+  border-color: var(--sa-primary, #166534);
+  box-shadow: var(--sa-focus-ring, 0 0 0 3px rgba(22, 101, 52, 0.15));
+}
+/* Dropdown tùy biến: chevron nhỏ bên phải, cùng cao 38px / bo 8px / viền. */
+.spark-admin select.sa-input,
+.spark-admin select.sa-filter-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 32px;
+}
+/* Option đầu (nhãn mặc định ngắn) hiển thị màu nhạt, như mọi select lọc. */
+.spark-admin .sa-filter-select--placeholder {
+  color: #9ca3af;
+}
+
+.spark-admin .sa-field {
+  display: block;
+  margin-bottom: 0.1rem;
+}
+
+.spark-admin .sa-field > span {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+  margin-bottom: 6px;
+}
+
+.spark-admin .sa-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+/* Trường chiếm cả 2 cột trong lưới form (mô tả, checkbox, trường theo phạm vi). */
+.spark-admin .sa-form-grid .sa-field-wide {
+  grid-column: 1 / -1;
+}
+
+.spark-admin .sa-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+}
+
+.spark-admin .sa-form-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  flex-wrap: wrap;
+}
+
+/* ---------- Card / bảng ---------- */
+.spark-admin .sa-card {
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+  margin-bottom: 1rem;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+}
+
+.spark-admin .sa-card h3 {
+  margin: 0 0 0.75rem;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.spark-admin .sa-card h4 {
+  font-size: 1.05rem;
+  margin: 1.1rem 0 0.5rem;
+}
+
+.spark-admin .sa-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.spark-admin .sa-toolbar .sa-input {
+  max-width: 320px;
+}
+
+.spark-admin .sa-toolbar select.sa-input {
+  max-width: 220px;
+}
+
+.spark-admin .sa-toolbar-left {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.spark-admin .sa-toolbar-right {
+  margin-left: auto;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* Nút "+ Thêm mới" ở toolbar từng mục: xanh lá đậm, chữ trắng. */
+.spark-admin .sa-btn-add {
+  background: var(--sa-green-dark);
+  border-color: var(--sa-green-dark);
+  color: #fff;
+  font-weight: 600;
+}
+
+.spark-admin .sa-btn-add:hover {
+  background: var(--sa-primary-hover, #14532d);
+}
+
+/* ---------- Phân trang bảng admin (10 dòng/trang, client-side) ---------- */
+.spark-admin .sa-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 4px 2px;
+}
+
+.spark-admin .sa-pagination-info {
+  color: var(--sa-muted);
+  font-size: 0.9rem;
+}
+
+.spark-admin .sa-pagination-btns {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.spark-admin .sa-page-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--sa-card-border);
+  background: #fff;
+  color: #374151;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.spark-admin .sa-page-btn:hover:not(:disabled) {
+  border-color: var(--sa-green);
+  background: #f7fee7;
+}
+
+.spark-admin .sa-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.spark-admin .sa-page-btn.sa-page-active {
+  background: var(--sa-green-dark);
+  border-color: var(--sa-green-dark);
+  color: #fff;
+  font-weight: 600;
+}
+
+.spark-admin .sa-table-wrap {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+}
+
+.spark-admin .sa-table-wrap > table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 640px;
+}
+
+.spark-admin .sa-table-wrap > table th {
+  text-align: left;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--sa-card-border);
+  font-size: 12.5px;
+  color: var(--sa-muted);
+  font-weight: 500;
+  white-space: nowrap;
+  background: #fafafa;
+}
+
+.spark-admin .sa-table-wrap > table td {
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 14px;
+  font-weight: 400;
+  vertical-align: middle;
+}
+
+.spark-admin .sa-table-wrap > table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.spark-admin .sa-table-wrap > table tbody tr.sa-clickable {
+  cursor: pointer;
+}
+
+.spark-admin .sa-table-wrap > table tbody tr.sa-clickable:hover {
+  background: #f8fafc;
+}
+
+.spark-admin .sa-user-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.spark-admin .sa-user-cell-names {
+  min-width: 0;
+}
+
+.spark-admin .sa-user-cell-names strong {
+  display: block;
+  font-size: 0.92rem;
+}
+
+.spark-admin .sa-user-cell-names small {
+  color: var(--sa-muted);
+  font-size: 0.8rem;
+}
+
+.spark-admin .sa-money {
+  font-weight: 600;
+  white-space: nowrap;
+  font-feature-settings: "tnum";
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-admin .sa-code {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Pill trạng thái (đợt 26: không chấm tròn) */
+/* Badge/pill một kiểu duy nhất (đợt 26): nền nhạt, chữ 600, cao 24px,
+   bo 999px, KHÔNG chấm tròn. Bộ màu: green #166534, amber #b45309,
+   red #b42318, blue #1d4ed8, purple #7c3aed, gray #4b5563,
+   orange #c2410c, sky #0369a1. */
+.spark-admin .sa-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.spark-admin .sa-pill-green {
+  background: #ecf8ef;
+  color: #166534;
+}
+
+.spark-admin .sa-pill-amber {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.spark-admin .sa-pill-red {
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.spark-admin .sa-pill-blue {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.spark-admin .sa-pill-purple {
+  background: #f3e8ff;
+  color: #7c3aed;
+}
+
+.spark-admin .sa-pill-gray {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+/* Nút icon tròn cho thao tác */
+.spark-admin .sa-actions {
+  white-space: nowrap;
+}
+
+.spark-admin .sa-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--sa-card-border);
+  background: #fff;
+  color: #374151;
+  font-size: 1rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.spark-admin .sa-icon-btn:last-child {
+  margin-right: 0;
+}
+
+.spark-admin .sa-icon-btn:hover {
+  border-color: var(--sa-green);
+  color: var(--sa-green-dark);
+  background: #f7fee7;
+}
+
+.spark-admin .sa-icon-btn.sa-icon-danger:hover {
+  border-color: var(--sa-danger);
+  color: var(--sa-danger);
+  background: #fef2f2;
+}
+
+/* ---------- Dashboard ---------- */
+.spark-admin .sa-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.spark-admin .sa-stat {
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+}
+
+.spark-admin .sa-stat-label {
+  color: var(--sa-muted);
+  font-size: 0.92rem;
+}
+
+.spark-admin .sa-stat-value {
+  font-size: 1.9rem;
+  font-weight: 600;
+  color: var(--sa-green-dark);
+  margin-top: 2px;
+}
+
+.spark-admin .sa-section-title {
+  font-size: 1.25rem;
+  margin: 1.5rem 0 0.75rem;
+}
+
+.spark-admin .sa-section-title:first-child {
+  margin-top: 0;
+}
+
+.spark-admin .sa-range-btns {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.spark-admin .sa-list {
+  margin: 0 0 1rem;
+  padding-left: 22px;
+  line-height: 1.8;
+}
+
+/* ---------- Trang gate (403 / chưa có admin / đang kiểm tra) ---------- */
+.spark-admin.sa-gate-page {
+  display: block;
+  padding: 2.5rem 1rem;
+}
+
+.spark-admin .sa-gate-inner {
+  max-width: 720px;
+  margin: 0 auto;
+  font-size: 1.05rem;
+}
+
+.spark-admin .sa-gate-card {
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+  text-align: center;
+}
+
+.spark-admin .sa-gate-card.sa-gate-danger {
+  border-color: #f3c1d3;
+}
+
+.spark-admin .sa-gate-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: rgba(180, 241, 5, 0.3);
+  color: #051c12;
+  font-size: 2.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1rem;
+}
+
+.spark-admin .sa-gate-card h1 {
+  font-size: 1.9rem;
+  color: var(--sa-green-dark);
+  margin: 0 0 0.5rem;
+}
+
+.spark-admin .sa-gate-card p {
+  color: #555;
+  margin: 0 0 0.5rem;
+}
+
+.spark-admin .sa-gate-steps {
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  padding: 1.5rem 2rem;
+  margin-top: 1rem;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+  text-align: left;
+}
+
+.spark-admin .sa-gate-steps h2 {
+  font-size: 1.4rem;
+  margin: 0 0 0.75rem;
+}
+
+.spark-admin .sa-gate-steps ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  line-height: 1.8;
+}
+
+.spark-admin .sa-gate-steps pre {
+  background: #f5f5f5;
+  padding: 1rem;
+  overflow-x: auto;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+
+.spark-admin .sa-gate-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1.25rem;
+}
+
+.spark-admin .sa-checking {
+  padding: 2rem;
+  font-size: 1.1rem;
+  color: var(--sa-muted);
+}
+
+/* ---------- Modal chi tiết dùng chung (SparkModal) ---------- */
+.spark-admin .sa-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 28, 18, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px 16px;
+  z-index: 100;
+  overflow-y: auto;
+}
+
+.spark-admin .sa-modal {
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  width: 640px;
+  max-width: 100%;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+  font-family: var(--sa-font, 'Be Vietnam Pro', 'Inter', system-ui, sans-serif);
+}
+
+.spark-admin .sa-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 0;
+}
+
+.spark-admin .sa-modal-head h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #051c12;
+}
+
+.spark-admin .sa-modal-close {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--sa-card-border);
+  background: #fff;
+  color: #374151;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.spark-admin .sa-modal-close:hover {
+  border-color: var(--sa-danger);
+  color: var(--sa-danger);
+  background: #fef2f2;
+}
+
+.spark-admin .sa-modal-body {
+  padding: 16px 20px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.spark-admin .sa-modal-body h4 {
+  font-size: 1.05rem;
+  margin: 1.1rem 0 0.5rem;
+}
+
+.spark-admin .sa-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0 20px 18px;
+}
+
+.spark-admin .sa-modal-img {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  display: block;
+}
+
+/* Dòng label / giá trị trong modal chi tiết */
+.spark-admin .sa-kv {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.spark-admin .sa-kv:last-child {
+  border-bottom: none;
+}
+
+.spark-admin .sa-kv > span {
+  color: var(--sa-muted);
+  font-size: 0.88rem;
+}
+
+.spark-admin .sa-kv > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Ảnh nhỏ trong bảng sản phẩm */
+.spark-admin .sa-thumb {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #f1f5f9;
+}
+
+.spark-admin .sa-thumb-ph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+}
+
+/* Overlay cho drawer mobile */
+.spark-admin .sa-overlay {
+  display: none;
+}
+
+/* ---------- Responsive: sidebar thành drawer trượt từ trái (<960px — đợt 23 đổi từ 1023px) ---------- */
+@media (max-width: 959px) {
+  .spark-admin .sa-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 280px;
+    border-radius: 0 12px 12px 0;
+    transform: translateX(-105%);
+    transition: transform 200ms ease-out;
+    box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+  }
+
+  .spark-admin.sa-drawer-open .sa-sidebar {
+    transform: translateX(0);
+  }
+
+  .spark-admin.sa-drawer-open .sa-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 35;
+  }
+
+  .spark-admin .sa-topbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .spark-admin .sa-topbar-user-name {
+    display: none;
+  }
+
+  .spark-admin .sa-content {
+    padding: 16px 12px 32px;
+  }
+
+  .spark-admin .sa-pagehead h1 {
+    font-size: 1.4rem;
+  }
+
+}
+
+/* ---------- Mobile: form 1 cột, toolbar + phân trang xếp dọc ---------- */
+@media (max-width: 640px) {
+  .spark-admin .sa-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .spark-admin .sa-toolbar-right {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .spark-admin .sa-pagination {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ==========================================================================
+   Đợt redesign form admin + upload ảnh
+   Drawer sản phẩm (trượt từ phải) / modal lớn danh mục-khuyến mãi,
+   dropzone ảnh, toggle, dropdown tự làm, toast, highlight hàng mới.
+   ========================================================================== */
+
+@keyframes sa-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sa-slide-in-right { from { transform: translateX(48px); opacity: 0.6; } to { transform: translateX(0); opacity: 1; } }
+@keyframes sa-scale-in { from { transform: scale(0.97); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes sa-toast-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* Overlay form: mờ + backdrop blur, animation fade 200ms. */
+.spark-admin .sa-form-overlay {
+  background: rgba(5, 28, 18, 0.55);
+  backdrop-filter: blur(2px);
+  animation: sa-fade-in 200ms ease;
+}
+
+/* Drawer sản phẩm: 600px desktop, trượt từ phải. */
+.spark-admin .sa-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 600px;
+  max-width: 100vw;
+  background: #fff;
+  box-shadow: -16px 0 48px rgba(5, 28, 18, 0.3);
+  display: flex;
+  flex-direction: column;
+  animation: sa-slide-in-right 200ms ease;
+  font-family: var(--sa-font, 'Be Vietnam Pro', 'Inter', system-ui, sans-serif);
+}
+
+/* Modal lớn (danh mục / khuyến mãi): max-width 560px. */
+.spark-admin .sa-modal-lg {
+  width: 560px;
+  animation: sa-scale-in 200ms ease;
+}
+
+.spark-admin .sa-form-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.spark-admin .sa-form-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.spark-admin .sa-form-head-text h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #051c12;
+}
+
+.spark-admin .sa-form-head-text p {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: var(--sa-muted);
+}
+
+.spark-admin .sa-form-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.spark-admin .sa-form-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 14px 20px;
+  background: #fff;
+  border-top: 1px solid #e5e7eb;
+}
+
+/* Nhóm field trong form. */
+.spark-admin .sa-form-section { margin-bottom: 1.25rem; }
+.spark-admin .sa-form-section-title {
+  margin: 0 0 0.75rem;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--sa-text);
+}
+
+.spark-admin .sa-field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+  margin-bottom: 6px;
+}
+
+.spark-admin .sa-req { color: var(--sa-danger); }
+
+.spark-admin .sa-field-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.spark-admin .sa-hint {
+  color: var(--sa-muted);
+  font-size: 0.85rem;
+}
+
+.spark-admin .sa-count {
+  color: var(--sa-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.spark-admin .sa-field-error {
+  color: #c62828;
+  font-size: 0.88rem;
+  margin: 4px 0 0;
+}
+
+.spark-admin .sa-input-error { border-color: var(--sa-danger) !important; }
+.spark-admin .sa-input-error:focus { box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.15) !important; }
+
+/* Ô tiền tệ: input cao 38px bo 8px + hậu tố ₫. */
+.spark-admin .sa-money-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.spark-admin .sa-money-wrap .sa-input { height: 38px; border-radius: 8px; padding-right: 2rem; }
+.spark-admin .sa-money-suffix {
+  position: absolute;
+  right: 12px;
+  color: #6b7280;
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+/* Input trong form mới: cao 38px bo 8px. */
+.spark-admin .sa-form-body .sa-input { min-height: 38px; border-radius: 8px; }
+
+/* Nút +/- tồn kho. */
+.spark-admin .sa-stepper { display: flex; align-items: stretch; gap: 0; }
+.spark-admin .sa-stepper-btn {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  font-size: 1.1rem;
+  cursor: pointer;
+  color: #374151;
+}
+.spark-admin .sa-stepper-btn:first-child { border-radius: 8px 0 0 8px; border-right: none; }
+.spark-admin .sa-stepper-btn:last-child { border-radius: 0 8px 8px 0; border-left: none; }
+.spark-admin .sa-stepper-btn:hover { background: #f7fee7; }
+.spark-admin .sa-stepper-input { border-radius: 0 !important; text-align: center; }
+
+/* Toggle switch. */
+.spark-admin .sa-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: none;
+  border: none;
+  padding: 4px 0;
+  cursor: pointer;
+  font-size: 0.95rem;
+  color: #374151;
+}
+.spark-admin .sa-toggle-knob {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #d1d5db;
+  transition: background 150ms ease;
+}
+.spark-admin .sa-toggle-knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 150ms ease;
+}
+.spark-admin .sa-toggle-on .sa-toggle-knob { background: var(--sa-green-dark); }
+.spark-admin .sa-toggle-on .sa-toggle-knob::after { transform: translateX(20px); }
+.spark-admin .sa-toggle:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Dropdown danh mục tự làm. */
+.spark-admin .sa-picker { position: relative; }
+.spark-admin .sa-picker-trigger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 38px;
+  text-align: left;
+  cursor: pointer;
+  color: #111827;
+}
+.spark-admin .sa-picker-placeholder { color: #9ca3af; }
+.spark-admin .sa-picker-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+  padding: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.spark-admin .sa-picker-search { margin-bottom: 6px; }
+.spark-admin .sa-picker-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+.spark-admin .sa-picker-option:hover { background: #f7fee7; }
+.spark-admin .sa-picker-selected { background: #f7fee7; font-weight: 600; }
+.spark-admin .sa-picker-empty { padding: 8px 10px; color: var(--sa-muted); font-size: 0.9rem; }
+
+/* Dropzone upload ảnh. */
+.spark-admin .sa-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.spark-admin .sa-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px 16px;
+  border: 2px dashed #d1d5db;
+  border-radius: 12px;
+  background: #f9fafb;
+  cursor: pointer;
+  text-align: center;
+}
+.spark-admin .sa-dropzone:hover,
+.spark-admin .sa-dropzone:focus-visible { border-color: var(--sa-green-dark); background: #f7fee7; outline: none; }
+.spark-admin .sa-dropzone-over { border-color: var(--sa-green-dark); background: #f7fee7; }
+.spark-admin .sa-dropzone-icon { font-size: 1.6rem; }
+.spark-admin .sa-dropzone-text { font-weight: 600; color: #374151; }
+.spark-admin .sa-dropzone-sub { font-size: 0.85rem; color: var(--sa-muted); }
+
+.spark-admin .sa-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.spark-admin .sa-thumb-item {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  background: #f1f5f9;
+  cursor: grab;
+}
+.spark-admin .sa-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.spark-admin .sa-thumb-item .sa-thumb-ph { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 1.5rem; }
+.spark-admin .sa-thumb-main {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  padding: 2px 4px;
+  background: rgba(5, 28, 18, 0.85);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: center;
+}
+.spark-admin .sa-thumb-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: none;
+  gap: 4px;
+}
+.spark-admin .sa-thumb-item:hover .sa-thumb-actions { display: flex; }
+.spark-admin .sa-thumb-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  color: #374151;
+  font-size: 0.8rem;
+  cursor: pointer;
+  line-height: 1;
+}
+.spark-admin .sa-thumb-remove:hover { background: #fee2e2; color: #dc2626; }
+.spark-admin .sa-thumb-progress {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+  color: #374151;
+}
+.spark-admin .sa-progress-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+.spark-admin .sa-progress-bar > span { display: block; height: 100%; background: var(--sa-green-dark); }
+.spark-admin .sa-thumb-error { border-color: #fca5a5; }
+.spark-admin .sa-thumb-retry {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  text-align: center;
+}
+.spark-admin .sa-thumb-err-text { font-size: 0.72rem; color: #c62828; }
+.spark-admin .sa-thumb-retry-btn { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+
+.spark-admin .sa-link-btn {
+  margin-top: 10px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--sa-green-dark);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.spark-admin .sa-link-row { display: flex; gap: 8px; margin-top: 8px; }
+.spark-admin .sa-link-row .sa-input { flex: 1; }
+
+/* Segmented control loại giảm. */
+.spark-admin .sa-segmented {
+  display: inline-flex;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.spark-admin .sa-segmented-btn {
+  border: none;
+  background: #fff;
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  color: #374151;
+  white-space: nowrap;
+}
+.spark-admin .sa-segmented-btn + .sa-segmented-btn { border-left: 1px solid #d1d5db; }
+.spark-admin .sa-segmented-active { background: var(--sa-green-dark); color: #fff; font-weight: 600; }
+.spark-admin .sa-segmented-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.spark-admin .sa-segmented-btn:disabled.sa-segmented-active { opacity: 1; }
+
+.spark-admin .sa-code-row { display: flex; gap: 8px; align-items: stretch; }
+.spark-admin .sa-code-row .sa-input { flex: 1; text-transform: uppercase; }
+
+/* Badge % giảm. */
+
+/* Toast (góc phải dưới). */
+.spark-admin .sa-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(420px, calc(100vw - 40px));
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--sa-green-dark);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+  animation: sa-toast-in 200ms ease;
+}
+.spark-admin .sa-toast button {
+  background: none;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 0;
+}
+
+/* Hàng mới lưu highlight 2 giây. */
+.spark-admin .sa-row-highlight { background: #f7fee7 !important; }
+
+/* Textarea mô tả tự giãn. */
+.spark-admin .sa-textarea-auto { resize: none; overflow: hidden; line-height: 1.6; }
+
+/* Mobile: drawer thành bottom sheet full màn hình cao 95vh; lưới form 1 cột. */
+@media (max-width: 640px) {
+  .spark-admin .sa-drawer {
+    top: auto;
+    left: 0;
+    width: 100%;
+    height: 95vh;
+    max-height: 95vh;
+    border-radius: 12px 12px 0 0;
+  }
+  .spark-admin .sa-form-overlay { padding: 0; align-items: flex-end; }
+  .spark-admin .sa-form-body .sa-form-grid { grid-template-columns: 1fr; }
+  .spark-admin .sa-code-row { flex-direction: column; }
+}
+
+/* ---------- Đợt 17: form trang riêng 2 cột (thay Drawer/Modal) ---------- */
+.spark-admin .sa-form-page {
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 1180px;
+  font-family: var(--sa-font, 'Be Vietnam Pro', 'Inter', system-ui, sans-serif);
+}
+.spark-admin .sa-form-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 16px;
+}
+.spark-admin .sa-form-page-head .sa-form-head-text h3 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  color: #051c12;
+}
+.spark-admin .sa-form-page-head .sa-form-head-text p {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: var(--sa-muted);
+}
+.spark-admin .sa-form-page-body { padding: 0; overflow: visible; }
+.spark-admin .sa-form-page-foot {
+  position: static;
+  border-top: 1px solid #e5e7eb;
+  padding: 14px 0 0;
+  margin-top: 8px;
+}
+
+/* Switch trạng thái trong bảng: chỉ núm gạt, không nhãn chữ (trạng thái đọc
+ * qua aria-checked + cột Trạng thái). */
+.spark-admin .sa-status-switch { padding: 2px 0; }
+
+/* ---------- Đợt 17: trang Hồ sơ quản trị ---------- */
+/* Đợt 23 phần A: trang FULL màn hình — bỏ max-width 1180px (ở màn 1920px
+ * nội dung bị bó, bên phải trống lớn); .sa-content đã tràn full nên trang
+ * Hồ sơ giờ chiếm hết chiều rộng nội dung. */
+.spark-admin .sa-profile-page { max-width: none; }
+.spark-admin .sa-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.spark-admin .sa-profile-head .sa-avatar-lg {
+  width: 72px;
+  height: 72px;
+  font-size: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  flex-shrink: 0;
+}
+.spark-admin .sa-profile-head-info { flex: 1; min-width: 220px; }
+.spark-admin .sa-profile-head-info h2 { margin: 0 0 4px; font-size: 1.4rem; }
+.spark-admin .sa-profile-head-info p { margin: 4px 0; color: #374151; }
+.spark-admin .sa-profile-card { margin-bottom: 1rem; }
+.spark-admin .sa-profile-card h3 { margin-top: 0; }
+
+/* Đợt 21: thẻ "Thông tin cá nhân" 2 hàng × 2 cột (Họ tên | Email /
+ * Số điện thoại | Địa chỉ) ở CẢ trạng thái xem lẫn form sửa — form sửa
+ * dùng chung class này cùng .sa-form-grid. Dưới 640px về 1 cột (cùng
+ * breakpoint với .sa-form-grid).
+ * Đợt 23 phần A: tăng khoảng cách giữa 2 cột từ 24px lên 64px cho dãn
+ * xa nhau, thoáng ở màn rộng (1920px). */
+.spark-admin .sa-profile-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 64px;
+}
+.spark-admin .sa-profile-info-grid > p { margin: 0; }
+@media (max-width: 640px) {
+  .spark-admin .sa-profile-info-grid { grid-template-columns: 1fr; }
+}
+
+/* Đợt 23 phần A: modal Đổi mật khẩu giữa màn hình — rộng 560px (ghi đè
+ * width 640px của .sa-modal ở trên, cùng độ đặc hiệu nên rule sau thắng),
+ * 3 hàng mỗi hàng 1 ô full width (không chia 2 cột như Drawer cũ). */
+.spark-admin .sa-profile-pw-modal { width: 560px; }
+.spark-admin .sa-profile-pw-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+/* ==========================================================================
+   Đợt 18 — W3: Lists & shell (PageToolbar, Badge, Pagination, EmptyState,
+   sidebar nhóm dropdown + badge đếm, form Drawer/Modal, responsive).
+   Chỉ ghi đè/bổ sung — không sửa các rule cũ phía trên trừ khi ghi rõ.
+   Thang chữ: H1 24px/700, H2 18px/600, H3 15px/600, body 14px, nhãn/cột
+   12–13px/600, KHÔNG chữ < 12px, KHÔNG weight 800–900.
+   ========================================================================== */
+
+/* ---------- Bố cục trang: luồng dọc flex column, gap 16px ---------- */
+.spark-admin .sa-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.spark-admin .sa-content main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.spark-admin .sa-list-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.spark-admin .sa-list-card {
+  background: #fff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  box-shadow: var(--sa-shadow-card, 0 1px 2px rgba(0,0,0,.04));
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.spark-admin .sa-list-card h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.spark-admin .sa-list-card .sa-table-wrap {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---------- Tiêu đề trang ---------- */
+.spark-admin .sa-pagehead h1 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  margin: 0;
+}
+.spark-admin .sa-pagehead p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.spark-admin .sa-pagehead {
+  margin-bottom: 0;
+}
+
+/* ---------- Topbar sticky 64px ---------- */
+.spark-admin .sa-topbar {
+  min-height: 64px;
+}
+
+.spark-admin .sa-form-page-head .sa-form-head-text h3 {
+  font-weight: 600;
+}
+
+/* Sao đánh giá (icon Lucide Star): sao đầy vàng, sao rỗng viền xám. */
+.spark-admin .sa-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: -2px;
+}
+.spark-admin .sa-stars svg,
+.spark-admin .sa-rating-cell svg {
+  flex-shrink: 0;
+}
+.spark-admin .sa-rating-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.spark-admin .sa-rating-cell small {
+  color: #6b7280;
+}
+/* ---------- PageToolbar: dropdown lọc + ô ngày trong toolbar ---------- */
+.spark-admin .sa-page-toolbar .sa-filter-select {
+  height: 38px;
+  max-width: 220px;
+}
+.spark-admin .sa-page-toolbar .sa-filter-date {
+  height: 38px;
+  width: 160px;
+  max-width: 160px;
+}
+
+/* ---------- Bảng: tiêu đề cột 12px, tiền phải + đậm, ngày 2 dòng ---------- */
+.spark-admin .sa-table-wrap > table th {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.spark-admin .sa-table-wrap > table td {
+  font-size: 14px;
+}
+.spark-admin .sa-cell-money {
+  text-align: right;
+  white-space: nowrap;
+}
+.spark-admin .sa-date-cell {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+}
+.spark-admin .sa-date-cell small {
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+.spark-admin .sa-original-price {
+  color: var(--sa-muted);
+  font-size: 12px;
+  margin-right: 6px;
+}
+.spark-admin .sa-discount-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef3f2;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.spark-admin .sa-code-mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-weight: 500;
+  background: #f3f4f6;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.spark-admin .sa-cell-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.spark-admin .sa-coupon-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1.5px dashed #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.spark-admin .sa-usage-bar {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  overflow: hidden;
+  min-width: 72px;
+}
+.spark-admin .sa-usage-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #65a30d;
+}
+.spark-admin .sa-badge--darkred {
+  background: #7f1d1d;
+  color: #fff;
+}
+.spark-admin .sa-entity-id {
+  white-space: nowrap;
+}
+.spark-admin .sa-copy-btn {
+  margin-left: 4px;
+  border: none;
+  background: transparent;
+  color: var(--sa-muted);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.spark-admin .sa-copy-btn:hover {
+  background: #f3f4f6;
+  color: var(--sa-text);
+}
+.spark-admin .sa-actions-right {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.spark-admin .sa-icon-btn.sa-icon-danger:hover {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+/* ---------- Skeleton khi tải ---------- */
+.spark-admin .sa-skeleton-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+.spark-admin .sa-skeleton-row {
+  height: 44px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+  background-size: 200% 100%;
+  animation: sa-skeleton-shimmer 1.2s ease-in-out infinite;
+}
+@keyframes sa-skeleton-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* ---------- Responsive: toolbar 2 hàng ở tablet, H1 20px ở mobile ---------- */
+@media (max-width: 1024px) {
+  .spark-admin .sa-page-toolbar {
+    flex-wrap: wrap;
+  }
+  .spark-admin .sa-page-toolbar-left {
+    flex-wrap: wrap;
+    flex: 1 1 100%;
+  }
+  .spark-admin .sa-page-toolbar-right {
+    margin-left: auto;
+  }
+}
+@media (max-width: 900px) {
+  .spark-admin .sa-pagehead h1 {
+    font-size: 20px;
+  }
+  .spark-admin .sa-list-card {
+    padding: 12px;
+  }
+  .spark-admin .sa-page-toolbar-search {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .spark-admin .sa-page-toolbar .sa-filter-select,
+  .spark-admin .sa-page-toolbar .sa-filter-date {
+    max-width: none;
+    width: 100%;
+  }
+  .spark-admin .sa-pager {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 640px) {
+  .spark-admin .sa-page-toolbar-right {
+    flex-wrap: wrap;
+  }
+  .spark-admin .sa-list-card .sa-table-wrap > table {
+    min-width: 560px;
+  }
+}
+
+/* ==========================================================================
+ * Đợt 21 — Danh sách Đơn hàng (class tiền tố sa-orders-, chỉ scope trong
+ * .sa-orders-card nên không ảnh hưởng bảng khác). Thanh lọc + bảng nằm chung
+ * 1 card bo 14px, viền mảnh, bóng nhẹ (kế thừa .sa-list-card); tông xanh lá
+ * đậm thương hiệu (--sa-green-dark). Admin KHÔNG có dark mode.
+ * ========================================================================== */
+
+/* Pill trạng thái mới chỉ dùng ở bảng đơn: Preparing xanh dương nhạt (sky),
+   Yêu cầu trả hàng cam. Các màu pill còn lại (green/amber/red/blue/purple/
+   gray) đã có sẵn ở trên. */
+.spark-admin .sa-pill-sky {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.spark-admin .sa-pill-orange {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.spark-admin .sa-orders-card {
+  border-radius: 12px;
+}
+
+/* Header bảng: nền xám xanh nhạt, chữ 12.5px/500, muted, không in hoa. */
+.spark-admin .sa-orders-card .sa-table-wrap > table th {
+  background: var(--sa-orders-header-bg);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sa-muted);
+  padding: 12px 16px;
+}
+
+/* Dòng: padding 14px 16px, hover nền nhẹ. */
+.spark-admin .sa-orders-card .sa-table-wrap > table td {
+  padding: 14px 16px;
+}
+.spark-admin .sa-orders-card .sa-table-wrap > table tbody tr.sa-clickable:hover {
+  background: var(--sa-orders-row-hover);
+}
+
+/* Mã đơn đậm, dạng link (gạch chân khi hover dòng). */
+.spark-admin .sa-orders-card .sa-orders-code {
+  color: var(--sa-green-dark);
+}
+.spark-admin .sa-orders-card tbody tr.sa-clickable:hover .sa-orders-code {
+  text-decoration: underline;
+}
+
+/* Tổng tiền căn phải, số tabular (không nhảy độ rộng khi đổi trang). */
+.spark-admin .sa-orders-card .sa-money {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cột khách: avatar tròn màu theo tên (có sẵn) + tên đậm + email nhỏ muted,
+   ellipsis khi dài. */
+.spark-admin .sa-orders-card .sa-user-cell-names {
+  max-width: 220px;
+}
+.spark-admin .sa-orders-card .sa-user-cell-names strong,
+.spark-admin .sa-orders-card .sa-user-cell-names small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Phương thức thanh toán (COD/PayOS): badge viền nhỏ. */
+.spark-admin .sa-orders-pay-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sa-muted);
+  white-space: nowrap;
+}
+
+/* Số kết quả "N / M đơn" (lọc được / đã tải). */
+.spark-admin .sa-orders-result-count {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sa-muted);
+}
+
+/* Focus ring rõ cho select lọc + nút trong card đơn (dùng token --sa-info,
+   cùng chuẩn với :focus-visible toàn cục trong design-tokens.css). */
+.spark-admin .sa-orders-card .sa-filter-select:focus-visible,
+.spark-admin .sa-orders-card button:focus-visible {
+  outline: 2px solid var(--sa-info);
+  outline-offset: 2px;
+}
+
+/* Bảng cuộn ngang khi hẹp, không vỡ layout. */
+.spark-admin .sa-orders-card .sa-table-wrap {
+  overflow-x: auto;
+}
+
+/* ==========================================================================
+   Đợt 21 — Module Khuyến mãi full page (chỉ module KM; SP/DM/KH vẫn Drawer).
+   Tông xanh lá đậm (#051c12 / #15803d), nền trang xám rất nhạt, card trắng
+   viền nhẹ + shadow tinh tế (tái dùng .sa-list-card), input/select/datepicker
+   cao đồng nhất (class .sa-input có sẵn), icon Lucide, badge trạng thái.
+   ========================================================================== */
+
+/* Breadcrumb "Quản lý khuyến mãi / <trang>" — mục đầu là nút về danh sách. */
+.spark-admin .sa-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--sa-muted);
+  margin-bottom: 12px;
+}
+.spark-admin .sa-breadcrumb-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--sa-green-dark);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.spark-admin .sa-breadcrumb-link:hover { text-decoration: underline; }
+
+/* Trang KM full page: chiếm hết chiều rộng nội dung (không max-width hẹp). */
+.spark-admin .sa-promo-page,
+.spark-admin .sa-promo-page-wrap {
+  width: 100%;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Header sticky: định dạng tiêu đề rõ ràng như trang Đơn hàng (Hình 5), căn thẳng với card bên dưới. */
+.spark-admin .sa-promo-page-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: var(--sa-page-bg, #f2f6f2);
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--sa-card-border);
+}
+.spark-admin .sa-promo-page-head-text h2 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  color: var(--sa-text);
+}
+.spark-admin .sa-promo-page-head-text p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--sa-muted);
+}
+.spark-admin .sa-promo-page-head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.spark-admin .sa-promo-page-head-actions .sa-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Form KM full page: các section dùng .sa-form-section có sẵn; khoảng cách
+   giữa các card + lưới 2 cột (xuống 1 cột ở mobile — xem media query cuối). */
+.spark-admin .sa-promo-page-form {
+  width: 100%;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Radio card chọn loại giảm — 3 card nằm ngang, bấm cả card để chọn. */
+.spark-admin .sa-radio-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.spark-admin .sa-radio-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  background: var(--sa-surface);
+  border: 1.5px solid var(--sa-card-border);
+  border-radius: 12px;
+  padding: 12px;
+  cursor: pointer;
+  font: inherit;
+  color: var(--sa-text);
+}
+.spark-admin .sa-radio-card:hover { border-color: var(--sa-success); }
+.spark-admin .sa-radio-card-selected {
+  border-color: var(--sa-success);
+  background: var(--sa-success-bg);
+  box-shadow: 0 0 0 1px var(--sa-success);
+}
+.spark-admin .sa-radio-card:focus-visible {
+  outline: 2px solid var(--sa-info);
+  outline-offset: 2px;
+}
+.spark-admin .sa-radio-card:disabled { opacity: 0.6; cursor: not-allowed; }
+.spark-admin .sa-radio-card-indicator {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid var(--sa-text-muted);
+  background: var(--sa-surface);
+  box-sizing: border-box;
+}
+.spark-admin .sa-radio-card-selected .sa-radio-card-indicator {
+  border-color: var(--sa-success);
+  background: var(--sa-success);
+  box-shadow: inset 0 0 0 3px var(--sa-surface);
+}
+.spark-admin .sa-radio-card-icon {
+  flex: none;
+  color: var(--sa-success);
+  line-height: 0;
+  margin-top: 1px;
+}
+.spark-admin .sa-radio-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.spark-admin .sa-radio-card-text strong { font-size: 0.95rem; }
+.spark-admin .sa-radio-card-text small {
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--sa-muted);
+}
+
+/* Ghi chú tĩnh thay cho input giá trị khi loại FreeShip + mục Trạng thái. */
+.spark-admin .sa-promo-freeship-note,
+.spark-admin .sa-promo-status-note {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--sa-text);
+  background: var(--sa-success-bg);
+  border: 1px solid var(--sa-success);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+/* Trang chi tiết: lưới 2 cột các card (Thông tin chung / Điều kiện /
+   Thời gian / Thống kê) — 1 cột ở màn hẹp. */
+.spark-admin .sa-promo-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.spark-admin .sa-promo-detail-card h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--sa-text);
+}
+.spark-admin .sa-promo-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sa-border);
+  font-size: 0.95rem;
+}
+.spark-admin .sa-promo-kv:last-child { border-bottom: 0; }
+.spark-admin .sa-promo-kv-label { color: var(--sa-muted); flex: none; }
+.spark-admin .sa-promo-kv-value {
+  text-align: right;
+  font-weight: 600;
+  color: var(--sa-text);
+  overflow-wrap: anywhere;
+}
+
+/* Trang lượt sử dụng: khối tổng quan + toolbar tìm/lọc ngày gọn gàng đồng bộ (Hình 3). */
+.spark-admin .sa-promo-usages-overview {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px 24px;
+  padding: 20px 24px;
+}
+.spark-admin .sa-promo-usages-overview .sa-promo-kv {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0;
+  border-bottom: 0;
+}
+.spark-admin .sa-promo-usages-overview .sa-promo-kv-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sa-muted);
+}
+.spark-admin .sa-promo-usages-overview .sa-promo-kv-value {
+  text-align: left;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--sa-text);
+  line-height: 1.45;
+}
+.spark-admin .sa-promo-usages-toolbar {
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.spark-admin .sa-promo-usages-toolbar > .sa-input { flex: 1 1 280px; }
+.spark-admin .sa-promo-usages-date {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sa-text);
+}
+.spark-admin .sa-promo-usages-date .sa-input { min-width: 170px; }
+.spark-admin .sa-promo-usages-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--sa-muted);
+  line-height: 1.5;
+}
+
+/* Responsive: lưới form + radio card + chi tiết + tổng quan về 1 cột. */
+@media (max-width: 900px) {
+  .spark-admin .sa-promo-detail-grid { grid-template-columns: 1fr; }
+  .spark-admin .sa-promo-usages-overview { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .spark-admin .sa-radio-cards { grid-template-columns: 1fr; }
+  .spark-admin .sa-promo-usages-overview { grid-template-columns: 1fr; }
+  .spark-admin .sa-promo-page-head { position: static; }
+}
+
+/* ==========================================================================
+ * Trang Sản phẩm full page (đợt 21) — mirror style trang KM (sa-promo-*):
+ * chiếm hết chiều rộng nội dung, header sticky, lưới chi tiết 2 cột → 1 cột.
+ * Nút "+ Thêm mới" dùng .sa-page-toolbar-add-btn có sẵn (xanh lá đậm
+ * var(--sa-primary) + chữ trắng, đợt 18) — không định nghĩa riêng ở đây.
+ * ========================================================================== */
+.spark-admin .sa-product-page,
+.spark-admin .sa-product-page-wrap {
+  width: 100%;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.spark-admin .sa-product-page-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: var(--sa-page-bg, #f2f6f2);
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--sa-card-border);
+}
+.spark-admin .sa-product-page-head-text h2 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  color: var(--sa-text);
+}
+.spark-admin .sa-product-page-head-text p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--sa-muted);
+}
+.spark-admin .sa-product-page-head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.spark-admin .sa-product-page-head-actions .sa-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.spark-admin .sa-product-page-form {
+  width: 100%;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.spark-admin .sa-product-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.spark-admin .sa-product-detail-card h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--sa-text);
+}
+.spark-admin .sa-product-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sa-border);
+  font-size: 0.95rem;
+}
+.spark-admin .sa-product-kv:last-child { border-bottom: 0; }
+.spark-admin .sa-product-kv-label { color: var(--sa-muted); flex: none; }
+.spark-admin .sa-product-kv-value {
+  text-align: right;
+  font-weight: 600;
+  color: var(--sa-text);
+  overflow-wrap: anywhere;
+}
+.spark-admin .sa-product-detail-desc {
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--sa-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .spark-admin .sa-product-detail-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .spark-admin .sa-product-page-head { position: static; }
+}
+
+/* ==========================================================================
+ * Trang full page Danh mục / Khách hàng / Trả hàng / Đánh giá (đợt 21) —
+ * tái dùng class layout trang KM (.sa-promo-page / .sa-promo-page-wrap /
+ * .sa-promo-page-head / .sa-promo-detail-grid / .sa-promo-kv) nên không
+ * định nghĩa riêng ở đây. Chỉ thêm panel xác nhận INLINE của trang Trả hàng
+ * (theo mẫu .od-panel của trang chi tiết đơn: panel là bước xác nhận, KHÔNG
+ * modal). Dùng đúng design token (--sa-*) + thang cỡ chữ đợt 18.
+ * Nút "+ Thêm mới" dùng .sa-page-toolbar-add-btn có sẵn (xanh lá đậm
+ * var(--sa-primary) + chữ trắng, đợt 18) — không định nghĩa riêng ở đây.
+ * ========================================================================== */
+.spark-admin .sa-entity-panel {
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  background: #fff;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.spark-admin .sa-entity-panel--danger {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+.spark-admin .sa-entity-panel h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--sa-text);
+}
+.spark-admin .sa-entity-panel-sub {
+  margin: 0;
+  color: var(--sa-muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.spark-admin .sa-entity-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  max-width: 420px;
+  color: var(--sa-text);
+}
+.spark-admin .sa-entity-panel-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+@media (max-width: 640px) {
+  .spark-admin .sa-entity-panel-actions {
+    flex-direction: column-reverse;
+  }
+  .spark-admin .sa-entity-panel-actions .sa-btn {
+    width: 100%;
+  }
+}
+
+/* ---------- Đợt 26: thanh sticky đầu trang chi tiết/form ----------
+   position sticky, nền trắng, viền dưới mảnh; dưới 600px các nút trong bar
+   xuống hàng chia đều chiều ngang, giữ thứ tự. Áp cho header trang chi tiết
+   SP/KM/Trả/Đánh giá/Đơn (class này) — header form do worker A gắn. */
+.spark-admin .sa-page-sticky-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--sa-page-bg, #f2f6f2);
+  border-bottom: 1px solid var(--sa-card-border);
+  padding: 10px 0 14px;
+}
+@media (max-width: 600px) {
+  .spark-admin .sa-page-sticky-head .sa-promo-page-head-actions,
+  .spark-admin .sa-page-sticky-head .sa-product-page-head-actions,
+  .spark-admin .sa-page-sticky-head .od-header-actions {
+    width: 100%;
+  }
+  .spark-admin .sa-page-sticky-head .sa-promo-page-head-actions .sa-btn,
+  .spark-admin .sa-page-sticky-head .sa-product-page-head-actions .sa-btn,
+  .spark-admin .sa-page-sticky-head .od-header-actions .sa-btn {
+    flex: 1;
+  }
+}
+
+/* ---------- Thống nhất Typography Admin + Subtabs + Phân quyền ---------- */
+.spark-admin .sa-pagehead h1,
+.spark-admin .sa-dashboard .db-title,
+.spark-admin .sa-promo-page-head-text h2,
+.spark-admin .sa-product-page-head-text h2 {
+  font-family: var(--sa-font, 'Inter', system-ui, sans-serif);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #051c12;
+}
+.spark-admin .sa-section-title {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: #051c12;
+}
+.spark-admin .sa-table-wrap th {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.spark-admin .sa-table-wrap td {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.spark-admin .sa-btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.spark-admin .sa-subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: #ffffff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 10px;
+}
+.spark-admin .sa-subtab-btn {
+  border: none;
+  background: transparent;
+  color: var(--sa-muted);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 8px 16px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.spark-admin .sa-subtab-btn:hover {
+  color: var(--sa-text);
+  background: #f3f7f4;
+}
+.spark-admin .sa-subtab-btn--active {
+  background: var(--sa-primary, #166534);
+  color: #ffffff;
+  font-weight: 600;
+}
+.spark-admin .sa-subtab-btn--active:hover {
+  background: var(--sa-primary-hover, #14532d);
+  color: #ffffff;
+}
+
+.spark-admin .sa-permissions-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.spark-admin .sa-roles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.spark-admin .sa-role-card {
+  background: #ffffff;
+  border: 1px solid var(--sa-card-border);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: var(--sa-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.spark-admin .sa-role-card--admin {
+  border-color: #bbf7d0;
+  background: linear-gradient(180deg, #f8fcf9 0%, #ffffff 100%);
+}
+.spark-admin .sa-role-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.spark-admin .sa-role-card-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.spark-admin .sa-role-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: #f3f4f6;
+  color: #4b5563;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.spark-admin .sa-role-icon--admin {
+  background: #dcfce7;
+  color: #166534;
+}
+.spark-admin .sa-role-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--sa-text);
+}
+.spark-admin .sa-role-desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sa-muted);
+}
+.spark-admin .sa-role-perms {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #374151;
+}
+.spark-admin .sa-perm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.spark-admin .sa-self-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  vertical-align: middle;
+}
+@media (max-width: 900px) {
+  .spark-admin .sa-roles-grid {
+    grid-template-columns: 1fr;
+  }
+  .spark-admin .sa-role-meta-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Trang Vai trò & Ma trận Phân quyền (Hình 9) ---------- */
+.spark-admin .sa-role-form-page {
+  width: 100%;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.spark-admin .sa-role-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.spark-admin .sa-role-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding: 20px 24px;
+}
+.spark-admin .sa-role-meta-left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.spark-admin .sa-role-active-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sa-text);
+  cursor: pointer;
+}
+.spark-admin .sa-role-active-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--sa-primary, #166534);
+}
+.spark-admin .sa-role-meta-desc {
+  display: flex;
+  flex-direction: column;
+}
+.spark-admin .sa-role-desc-textarea {
+  flex: 1;
+  min-height: 130px;
+  resize: vertical;
+  padding: 10px 12px;
+}
+.spark-admin .sa-matrix-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.spark-admin .sa-matrix-toolbar-btns {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.spark-admin .sa-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.spark-admin .sa-matrix-table th {
+  background: #eef4f0;
+  color: #051c12;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--sa-card-border);
+}
+.spark-admin .sa-matrix-table td {
+  padding: 11px 16px;
+  border-bottom: 1px solid #f0f4f1;
+}
+.spark-admin .sa-matrix-col-name {
+  text-align: left;
+  min-width: 240px;
+}
+.spark-admin .sa-matrix-col-check {
+  text-align: center;
+  width: 110px;
+}
+.spark-admin .sa-matrix-col-check input[type="checkbox"],
+.spark-admin .sa-matrix-check-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--sa-primary, #166534);
+  cursor: pointer;
+}
+.spark-admin .sa-matrix-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.spark-admin .sa-matrix-group-row {
+  background: #f8fbf9;
+  font-weight: 600;
+  color: #051c12;
+}
+.spark-admin .sa-matrix-indent {
+  padding-left: 36px !important;
+  color: #374151;
+}
+.spark-admin .sa-matrix-na {
+  color: #9ca3af;
+}
+.spark-admin .sa-role-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-bottom: 24px;
+}

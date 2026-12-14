@@ -180,101 +180,81 @@ public static class DbInitializer
             }
 
             // 1d. Đồng bộ vai trò hệ thống ROLE_SUPERADMIN và gán cho SuperAdmin hiện có.
-            await DAFL.Backend.Features.Admin.AdminRbacCatalog.EnsureSeededAsync(context, logger);
+            await DAFL.Backend.Features.Admin.Rbac.AdminRbacCatalog.EnsureSeededAsync(context, logger);
 
-            // 2. Seed Vouchers (Idempotent: ensure FORDEV and all vouchers exist)
-            var existingVouchers = await context.Vouchers.Select(v => v.Code).ToListAsync();
-            var vouchersToAdd = new List<Voucher>();
-
-            if (!existingVouchers.Contains("FORDEV"))
+            // 2. Seed Vouchers chỉ khi bảng Vouchers còn rỗng (tránh tạo lại voucher Admin đã xóa).
+            if (!await context.Vouchers.AnyAsync())
             {
-                vouchersToAdd.Add(new Voucher
+                var vouchersToAdd = new List<Voucher>
                 {
-                    Code = "FORDEV",
-                    Description = "Voucher Test Nhà Phát Triển - Trợ giá đơn hàng chỉ còn 2.000đ để test PayOS",
-                    DiscountType = "Fixed",
-                    DiscountValue = 0,
-                    MinOrderAmount = 0,
-                    MaxDiscountAmount = null,
-                    ExpiryDate = DateTime.UtcNow.AddYears(2),
-                    IsActive = true,
-                    MaxUsesPerUser = null // voucher seed cũ: giữ hành vi cũ, không giới hạn lượt/người
-                });
-            }
-
-            if (!existingVouchers.Contains("DAFL10"))
-            {
-                vouchersToAdd.Add(new Voucher
-                {
-                    Code = "DAFL10",
-                    Description = "Giảm 10% cho mọi đơn hàng (tối đa 100.000đ)",
-                    DiscountType = "Percentage",
-                    DiscountValue = 10,
-                    MinOrderAmount = 100000,
-                    MaxDiscountAmount = 100000,
-                    ExpiryDate = DateTime.UtcNow.AddMonths(1),
-                    IsActive = true,
-                    MaxUsesPerUser = null // voucher seed cũ: giữ hành vi cũ, không giới hạn lượt/người
-                });
-            }
-
-            if (!existingVouchers.Contains("DAFL20"))
-            {
-                vouchersToAdd.Add(new Voucher
-                {
-                    Code = "DAFL20",
-                    Description = "Giảm trực tiếp 20.000đ cho đơn hàng tân thủ",
-                    DiscountType = "Fixed",
-                    DiscountValue = 20000,
-                    MinOrderAmount = 100000,
-                    MaxDiscountAmount = 20000,
-                    ExpiryDate = DateTime.UtcNow.AddMonths(1),
-                    IsActive = true,
-                    MaxUsesPerUser = null // voucher seed cũ: giữ hành vi cũ, không giới hạn lượt/người
-                });
-            }
-
-            if (!existingVouchers.Contains("FREESHIP"))
-            {
-                vouchersToAdd.Add(new Voucher
-                {
-                    Code = "FREESHIP",
-                    Description = "Miễn phí vận chuyển 30.000đ cho đơn từ 200.000đ",
-                    DiscountType = "Fixed",
-                    DiscountValue = 30000,
-                    MinOrderAmount = 200000,
-                    MaxDiscountAmount = 30000,
-                    ExpiryDate = DateTime.UtcNow.AddMonths(1),
-                    IsActive = true,
-                    MaxUsesPerUser = null // voucher seed cũ: giữ hành vi cũ, không giới hạn lượt/người
-                });
-            }
-
-            if (!existingVouchers.Contains("VIP50K"))
-            {
-                vouchersToAdd.Add(new Voucher
-                {
-                    Code = "VIP50K",
-                    Description = "Giảm trực tiếp 50.000đ cho đơn hàng từ 500.000đ",
-                    DiscountType = "Fixed",
-                    DiscountValue = 50000,
-                    MinOrderAmount = 500000,
-                    MaxDiscountAmount = 50000,
-                    ExpiryDate = DateTime.UtcNow.AddMonths(1),
-                    IsActive = true,
-                    MaxUsesPerUser = null // voucher seed cũ: giữ hành vi cũ, không giới hạn lượt/người
-                });
-            }
-
-            if (vouchersToAdd.Count > 0)
-            {
+                    new()
+                    {
+                        Code = "FORDEV",
+                        Description = "Voucher Test Nhà Phát Triển - Trợ giá đơn hàng chỉ còn 2.000đ để test PayOS",
+                        DiscountType = "Fixed",
+                        DiscountValue = 0,
+                        MinOrderAmount = 0,
+                        MaxDiscountAmount = null,
+                        ExpiryDate = DateTime.UtcNow.AddYears(2),
+                        IsActive = true,
+                        MaxUsesPerUser = null
+                    },
+                    new()
+                    {
+                        Code = "DAFL10",
+                        Description = "Giảm 10% cho mọi đơn hàng (tối đa 100.000đ)",
+                        DiscountType = "Percentage",
+                        DiscountValue = 10,
+                        MinOrderAmount = 100000,
+                        MaxDiscountAmount = 100000,
+                        ExpiryDate = DateTime.UtcNow.AddMonths(1),
+                        IsActive = true,
+                        MaxUsesPerUser = null
+                    },
+                    new()
+                    {
+                        Code = "DAFL20",
+                        Description = "Giảm trực tiếp 20.000đ cho đơn hàng tân thủ",
+                        DiscountType = "Fixed",
+                        DiscountValue = 20000,
+                        MinOrderAmount = 100000,
+                        MaxDiscountAmount = 20000,
+                        ExpiryDate = DateTime.UtcNow.AddMonths(1),
+                        IsActive = true,
+                        MaxUsesPerUser = null
+                    },
+                    new()
+                    {
+                        Code = "FREESHIP",
+                        Description = "Miễn phí vận chuyển 30.000đ cho đơn từ 200.000đ",
+                        DiscountType = "Fixed",
+                        DiscountValue = 30000,
+                        MinOrderAmount = 200000,
+                        MaxDiscountAmount = 30000,
+                        ExpiryDate = DateTime.UtcNow.AddMonths(1),
+                        IsActive = true,
+                        MaxUsesPerUser = null
+                    },
+                    new()
+                    {
+                        Code = "VIP50K",
+                        Description = "Giảm trực tiếp 50.000đ cho đơn hàng từ 500.000đ",
+                        DiscountType = "Fixed",
+                        DiscountValue = 50000,
+                        MinOrderAmount = 500000,
+                        MaxDiscountAmount = 50000,
+                        ExpiryDate = DateTime.UtcNow.AddMonths(1),
+                        IsActive = true,
+                        MaxUsesPerUser = null
+                    }
+                };
                 await context.Vouchers.AddRangeAsync(vouchersToAdd);
                 await context.SaveChangesAsync();
                 logger.LogInformation("Added {Count} vouchers into database (including FORDEV).", vouchersToAdd.Count);
             }
 
-            // 3. Seed 10 danh mục mỹ phẩm (theo đúng thứ tự FE fallback cat-1..cat-10).
-            // Idempotent theo slug: chỉ thêm danh mục còn thiếu, không ghi đè danh mục đã có.
+            // 3. Seed 10 danh mục mỹ phẩm chỉ khi bảng Categories còn rỗng (tránh tạo lại danh mục Admin đã xóa/đổi tên).
+            if (!await context.Categories.AnyAsync())
             {
                 logger.LogInformation("Seeding 10 cosmetics categories...");
 
@@ -292,29 +272,23 @@ public static class DbInitializer
                     new() { Name = "Tẩy trang & Làm sạch", Slug = "tay-trang-lam-sach", Description = "Nước tẩy trang, dầu tẩy trang và sữa rửa mặt dịu nhẹ", IconUrl = "/images/products/cleanser-pump.jpg", SortOrder = 10 },
                 };
 
-                var existingCategorySlugs = (await context.Categories.Select(c => c.Slug).ToListAsync()).ToHashSet();
-                var categoriesToAdd = defaultCategories.Where(c => !existingCategorySlugs.Contains(c.Slug)).ToList();
-                if (categoriesToAdd.Count > 0)
-                {
-                    await context.Categories.AddRangeAsync(categoriesToAdd);
-                    await context.SaveChangesAsync();
-                    logger.LogInformation("Added {Count} cosmetics categories.", categoriesToAdd.Count);
-                }
+                await context.Categories.AddRangeAsync(defaultCategories);
+                await context.SaveChangesAsync();
+                logger.LogInformation("Added {Count} cosmetics categories.", defaultCategories.Count);
             }
 
-            // 4. Đảm bảo bộ 22 sản phẩm mỹ phẩm tinh gọn (không lặp mẫu) + ẩn/dọn sản phẩm seed dư thừa trước đây.
+            // 4. Chỉ seed 22 sản phẩm mẫu khi bảng Products còn rỗng (tuyệt đối không xóa/ẩn sản phẩm do Admin tự tạo!).
+            var seededFreshProducts = false;
+            if (!await context.Products.AnyAsync())
             {
                 var dbCategories = await context.Categories.ToListAsync();
                 var catMap = dbCategories.ToDictionary(c => c.Slug, c => c.Id);
-                var existingSlugs = (await context.Products.Select(p => p.Slug).ToListAsync()).ToHashSet();
-                var curatedSlugs = SeedProductTemplates.Select(t => t.Slug).ToHashSet();
 
                 var newProducts = new List<Product>();
                 var now = DateTime.UtcNow;
                 for (var idx = 0; idx < SeedProductTemplates.Length; idx++)
                 {
                     var t = SeedProductTemplates[idx];
-                    if (existingSlugs.Contains(t.Slug)) continue;
                     if (!catMap.TryGetValue(t.CatSlug, out var categoryId)) continue;
 
                     newProducts.Add(new Product
@@ -338,60 +312,33 @@ public static class DbInitializer
                 {
                     await context.Products.AddRangeAsync(newProducts);
                     await context.SaveChangesAsync();
+                    seededFreshProducts = true;
                     logger.LogInformation("Seeded {Count} curated cosmetics product(s).", newProducts.Count);
                 }
-
-                // Dọn/ẩn các sản phẩm seed trùng lặp cũ (chỉ tác động sản phẩm thuộc 10 danh mục seed, giữ an toàn đơn hàng cũ).
-                var excessProducts = await context.Products
-                    .Include(p => p.Category)
-                    .Where(p => p.Category != null && NewCategorySlugs.Contains(p.Category.Slug) && !curatedSlugs.Contains(p.Slug))
-                    .ToListAsync();
-
-                if (excessProducts.Count > 0)
-                {
-                    var excessIds = excessProducts.Select(p => p.Id).ToList();
-                    var referenced = (await context.OrderItems
-                        .Where(oi => excessIds.Contains(oi.ProductId))
-                        .Select(oi => oi.ProductId)
-                        .ToListAsync()).ToHashSet();
-
-                    foreach (var p in excessProducts)
-                    {
-                        if (referenced.Contains(p.Id))
-                        {
-                            p.IsActive = false;
-                            p.Stock = 0;
-                        }
-                        else
-                        {
-                            context.Products.Remove(p);
-                        }
-                    }
-                    await context.SaveChangesAsync();
-                    logger.LogInformation("Pruned {Count} excess duplicate seeded product(s).", excessProducts.Count);
-                }
             }
 
-            // 4b. Seed sample reviews if needed
-            if (!await context.Evaluations.AnyAsync())
+            // 4b & 5. Chỉ tạo review mẫu & đồng bộ ảnh mẫu khi vừa seed DB trắng hoàn toàn — giữ nguyên mọi chỉnh sửa của Admin.
+            if (seededFreshProducts)
             {
-                var curatedTop = await context.Products.Where(p => p.IsActive).OrderByDescending(p => p.CreatedAt).Take(4).ToListAsync();
-                if (curatedTop.Count >= 4)
+                if (!await context.Evaluations.AnyAsync())
                 {
-                    var sampleReviews = new List<Evaluation>
+                    var curatedTop = await context.Products.Where(p => p.IsActive).OrderByDescending(p => p.CreatedAt).Take(4).ToListAsync();
+                    if (curatedTop.Count >= 4)
                     {
-                        new() { ProductId = curatedTop[0].Id, UserName = "Trần Hoàng Nam", Rating = 5, Comment = "Chất sản phẩm mịn đẹp, màu chuẩn và đóng gói rất cẩn thận!", CreatedAt = DateTime.UtcNow.AddDays(-3) },
-                        new() { ProductId = curatedTop[1].Id, UserName = "Lê Thị Thảo", Rating = 5, Comment = "Thấm nhanh, dịu nhẹ cho da, rất đáng tiền.", CreatedAt = DateTime.UtcNow.AddDays(-1) },
-                        new() { ProductId = curatedTop[2].Id, UserName = "Phạm Quang Minh", Rating = 5, Comment = "Thiết kế đẹp, giao hàng đúng hẹn và hỗ trợ nhiệt tình!", CreatedAt = DateTime.UtcNow.AddDays(-5) },
-                        new() { ProductId = curatedTop[3].Id, UserName = "Nguyễn Hải Đăng", Rating = 5, Comment = "Mùi hương tinh tế, lưu hương lâu. Sẽ ủng hộ DAFL dài dài!", CreatedAt = DateTime.UtcNow.AddDays(-2) }
-                    };
-                    await context.Evaluations.AddRangeAsync(sampleReviews);
-                    await context.SaveChangesAsync();
+                        var sampleReviews = new List<Evaluation>
+                        {
+                            new() { ProductId = curatedTop[0].Id, UserName = "Trần Hoàng Nam", Rating = 5, Comment = "Chất sản phẩm mịn đẹp, màu chuẩn và đóng gói rất cẩn thận!", CreatedAt = DateTime.UtcNow.AddDays(-3) },
+                            new() { ProductId = curatedTop[1].Id, UserName = "Lê Thị Thảo", Rating = 5, Comment = "Thấm nhanh, dịu nhẹ cho da, rất đáng tiền.", CreatedAt = DateTime.UtcNow.AddDays(-1) },
+                            new() { ProductId = curatedTop[2].Id, UserName = "Phạm Quang Minh", Rating = 5, Comment = "Thiết kế đẹp, giao hàng đúng hẹn và hỗ trợ nhiệt tình!", CreatedAt = DateTime.UtcNow.AddDays(-5) },
+                            new() { ProductId = curatedTop[3].Id, UserName = "Nguyễn Hải Đăng", Rating = 5, Comment = "Mùi hương tinh tế, lưu hương lâu. Sẽ ủng hộ DAFL dài dài!", CreatedAt = DateTime.UtcNow.AddDays(-2) }
+                        };
+                        await context.Evaluations.AddRangeAsync(sampleReviews);
+                        await context.SaveChangesAsync();
+                    }
                 }
-            }
 
-            // 5. Đồng bộ ảnh đại diện + thư viện ảnh cho sản phẩm
-            await SyncProductImagesAsync(context, logger);
+                await SyncProductImagesAsync(context, logger);
+            }
 
             logger.LogInformation("Database seeding completed successfully with Categories, Products, Vouchers, and Evaluations.");
         }
@@ -413,6 +360,12 @@ public static class DbInitializer
     /// </summary>
     private static async Task CleanupLegacyCatalogAsync(AppDbContext context, ILogger logger)
     {
+        if (await context.Categories.AnyAsync(c => NewCategorySlugs.Contains(c.Slug)))
+        {
+            logger.LogInformation("Cosmetics catalog already initialized; skipping legacy cleanup.");
+            return;
+        }
+
         var legacyCategories = await context.Categories
             .Where(c => !NewCategorySlugs.Contains(c.Slug))
             .ToListAsync();
@@ -524,16 +477,15 @@ public static class DbInitializer
         {
             if (!templates.TryGetValue(product.Slug, out var template)) continue;
 
-            if (product.ImageUrl != template.Img)
+            if (string.IsNullOrWhiteSpace(product.ImageUrl))
             {
                 product.ImageUrl = template.Img;
                 fixedMain++;
             }
 
-            var galleryJson = JsonSerializer.Serialize(galleries[product.Slug]);
-            if (product.ImagesJson != galleryJson)
+            if (string.IsNullOrWhiteSpace(product.ImagesJson))
             {
-                product.ImagesJson = galleryJson;
+                product.ImagesJson = JsonSerializer.Serialize(galleries[product.Slug]);
                 updatedGalleries++;
             }
         }

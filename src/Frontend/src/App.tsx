@@ -1,188 +1,123 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  ShoppingBag, Sparkles, CheckCircle2, Clock,
-  CreditCard, ShieldCheck, X, Plus, Minus,
-  User as UserIcon, Bell, Star, Tag, LogOut, Check, RefreshCw, Package,
-  MapPin, Calendar, RotateCcw, Receipt, ArrowLeft, Copy, AlertCircle, Truck, FileText, Layers, Store,
-  Award, ArrowRight, Key
-} from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as signalR from '@microsoft/signalr';
+import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import {
-  Category, Product, ProductDetail, CartItem, Voucher,
-  CheckoutResult, ApiResponse, User, NotificationItem, OrderHistory, AppRoute,
-  AuthResult, ServerCartDto
+  ApiResponse,
+  AppRoute,
+  AuthResult,
+  CartItem,
+  Category,
+  CheckoutResult,
+  NotificationItem,
+  OrderHistory,
+  Product,
+  ProductDetail,
+  ServerCartDto,
+  User,
+  Voucher,
 } from '../../Shared/types';
 import {
-  FALLBACK_CATEGORIES, FALLBACK_PRODUCTS, FALLBACK_VOUCHERS, FALLBACK_NOTIFICATIONS
-} from './mockData';
-import { getProductDetailExtra } from './productDetailHelper';
-import { Header } from './components/common/Header';
-import { SiteFooter } from './components/common/SiteFooter';
-import { CategoryFilter } from './components/product/CategoryFilter';
-import { CatalogSection } from './components/product/CatalogSection';
-import { ProductCard } from './components/product/ProductCard';
-import { ProductGallery } from './components/product/ProductGallery';
-import { ReviewForm } from './components/product/ReviewForm';
-import { PromotionsPage, AboutPage } from './components/common/BrandAndPromoPages';
-import { resolveGalleryImages, enhanceImageUrl, IMAGE_PLACEHOLDER } from './utils/images';
-import { timeAgoVi } from './utils/shops';
-import { CartDrawer } from './components/cart/CartDrawer';
-import { AuthModal, RegisterFormValues, RegisterFieldErrors, PasswordRuleList } from '../../Shared/components/auth/AuthModal';
-import { CheckoutFormValues } from './components/checkout/CheckoutForm';
-import { PayOSGatewayView } from './components/checkout/PayOSGatewayView';
-import { AddressBook } from './components/profile/AddressBook';
-import { MembershipPage } from './components/membership/MembershipPage';
-import {
-  apiFetch, apiJson, getToken, setToken, clearToken,
-  setSessionExpiredHandler, newIdempotencyKey, GUEST_CART_STORAGE_KEY,
+  clearToken,
+  getToken,
+  GUEST_CART_STORAGE_KEY,
+  newIdempotencyKey,
+  setSessionExpiredHandler,
+  setToken,
 } from '../../Shared/utils/api';
-
+import { AboutPage, PromotionsPage } from './components/common/BrandAndPromoPages';
+import { NotFoundPage } from './components/common/NotFoundPage';
 import {
-  Routes,
-  Route,
-  Link,
-  useNavigate,
-  useParams,
-  useLocation,
-  useMatch,
-  Navigate
-} from 'react-router-dom';
-import { MockPayOSStandalonePage } from './components/checkout/MockPayOSStandalonePage';
-import { PaymentSuccessPage } from './components/checkout/PaymentSuccessPage';
+  changePasswordApi,
+  fetchAdminProfile,
+  fetchAuthMe,
+  loginApi,
+  logoutApi,
+  registerApi,
+  setPasswordApi,
+  updateProfileApi,
+} from './features/auth/api/authApi';
+import { AuthPage } from './features/auth/pages/AuthPage';
+import { ProfilePage } from './features/auth/pages/ProfilePage';
+import {
+  ChangePasswordErrors,
+  RegisterFieldErrors,
+  RegisterFormValues,
+} from './features/auth/types/auth.types';
+import {
+  addServerCartItemApi,
+  applyVoucherApi,
+  clearGuestCartStorage,
+  fetchServerCartApi,
+  fetchVouchersApi,
+  mapServerCart,
+  mergeGuestCartApi,
+  readGuestCart,
+  removeServerCartItemApi,
+  updateServerCartItemApi,
+} from './features/cart/api/cartApi';
+import { CartPage } from './features/cart/pages/CartPage';
+import {
+  AppliedVoucher,
+  FREE_SHIPPING_THRESHOLD,
+  SHIPPING_FEE,
+} from './features/cart/types/cart.types';
+import {
+  checkoutOrderApi,
+  fetchPaymentStatusApi,
+  saveDefaultAddressApi,
+} from './features/checkout/api/checkoutApi';
+import { MockPayOSStandalonePage } from './features/checkout/pages/MockPayOSStandalonePage';
+import { PaymentSuccessPage } from './features/checkout/pages/PaymentSuccessPage';
+import { PayOSPaymentPage } from './features/checkout/pages/PayOSPaymentPage';
+import {
+  CheckoutFormValues,
+  EmbeddedPaymentModalState,
+} from './features/checkout/types/checkout.types';
+import { fetchMembershipPointsApi } from './features/membership/api/membershipApi';
+import { MembershipPage } from './features/membership/pages/MembershipPage';
+import { MembershipPointsSummary } from './features/membership/types/membership.types';
+import {
+  fetchNotificationsApi,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+} from './features/notifications/api/notificationsApi';
+import {
+  cancelOrderApi,
+  confirmReceivedOrderApi,
+  createReturnRequestApi,
+  fetchOrderDetailApi,
+  fetchOrderHistoryApi,
+  fetchOrdersPageApi,
+} from './features/orders/api/ordersApi';
+import { OrdersPage } from './features/orders/pages/OrdersPage';
+import { ORDERS_PAGE_SIZE } from './features/orders/types/orders.types';
+import {
+  fetchCategoriesApi,
+  fetchProductDetailApi,
+  fetchProductsPageApi,
+} from './features/products/api/productsApi';
+import { ProductCard } from './features/products/components/ProductCard';
+import { HomePage } from './features/products/pages/HomePage';
+import { ProductDetailPage } from './features/products/pages/ProductDetailPage';
+import { ProductsPage } from './features/products/pages/ProductsPage';
+import {
+  CATALOG_PAGE_SIZE,
+  HERO_SLIDES,
+  PRICE_PRESETS,
+  SortOrder,
+} from './features/products/types/products.types';
+import { useTheme } from './hooks/useTheme';
+import { useToast } from './hooks/useToast';
+import { ShopLayout } from './layouts/ShopLayout';
+import {
+  FALLBACK_CATEGORIES,
+  FALLBACK_NOTIFICATIONS,
+  FALLBACK_PRODUCTS,
+  FALLBACK_VOUCHERS,
+} from './mockData';
+import { formatPrice } from './utils/formatters';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
-
-/** Phí ship hiện hành của app (O1): 25.000đ, miễn phí khi tạm tính (trước giảm) ≥ 299.000đ. */
-const SHIPPING_FEE = 25000;
-const FREE_SHIPPING_THRESHOLD = 299000;
-/** Số sản phẩm mỗi trang danh mục (CN-04). */
-const CATALOG_PAGE_SIZE = 12;
-/** Số đơn mỗi trang ở trang Đơn hàng. */
-const ORDERS_PAGE_SIZE = 10;
-
-/** Slide hero trang chủ DAFL — ít chữ, tự chạy 4s/slide, ảnh mỹ phẩm Unsplash.
- *  Cả 3 ảnh đều NGANG (đã kiểm chứng HTTP 200 + xem trực tiếp: son flat-lay
- *  cắt 2:1, bảng trang điểm 1.53, dầu gội/xả 1.5) nên banner dùng
- *  object-fit: cover để ảnh phủ kín, không còn khoảng hồng trống; chữ trong
- *  hộp tối mờ nhẹ, tiêu đề ngắn gọn 1 dòng. */
-const HERO_FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&w=2000&h=1000&q=80';
-const HERO_SLIDES = [
-  {
-    badge: 'FLASH SALE • GIẢM ĐẾN 50%',
-    title: 'Mỹ phẩm chính hãng',
-    sub: 'Son, serum, kem chống nắng chính hãng từ nhiều shop.',
-    cta: 'Mua ngay',
-    image: '/images/hero-dafl.jpg',
-  },
-  {
-    badge: 'FREESHIP ĐƠN TỪ 299K',
-    title: 'Freeship đơn từ 299K',
-    sub: 'Giao nhanh 2–4 ngày, đổi trả trong 30 ngày.',
-    cta: 'Xem deal freeship',
-    image: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=2000&q=80',
-  },
-  {
-    badge: 'HỘI VIÊN DAFL',
-    title: 'Tích điểm lên hạng',
-    sub: 'Thường • Bạc • Vàng • Kim cương.',
-    cta: 'Khám phá hội viên',
-    image: 'https://images.unsplash.com/photo-1631729371254-42c2892f0e6e?auto=format&fit=crop&w=2000&q=80',
-  },
-];
-
-/** Hàng icon danh mục mỹ phẩm (kiểu Cocolux) — slug khớp danh mục BE thì dùng tên
- *  danh mục thật, không khớp thì dùng nhãn hardcode; bấm vào lọc theo danh mục
- *  mỹ phẩm; BE đã seed đủ 6 danh mục này (DbInitializer: son-moi, cham-soc-da,
- *  trang-diem, nuoc-hoa, cham-soc-co-the, cham-soc-toc) nên bấm icon lọc đúng nhóm. */
-const COSMETIC_ICON_CATEGORIES = [
-  { slug: 'son-moi', label: 'Son môi', thumb: '/images/products/lipstick-velvet.jpg' },
-  { slug: 'cham-soc-da', label: 'Chăm sóc da', thumb: '/images/products/serum-hyalu.jpg' },
-  { slug: 'trang-diem', label: 'Trang điểm', thumb: '/images/products/cushion-compact.jpg' },
-  { slug: 'nuoc-hoa', label: 'Nước hoa', thumb: '/images/products/perfume-crystal.jpg' },
-  { slug: 'cham-soc-co-the', label: 'Chăm sóc cơ thể', thumb: '/images/products/cleanser-pump.jpg' },
-  { slug: 'cham-soc-toc', label: 'Chăm sóc tóc', thumb: '/images/products/hair-oil.jpg' },
-];
-
-/** Dải thương hiệu mỹ phẩm nổi bật (chữ/logo text, không cần ảnh). */
-const FEATURED_BRANDS = ['La Roche-Posay', "L'Oréal", '3CE', 'Peripera', 'Clio', 'CeraVe'];
-
-/** Gian hàng mỹ phẩm nổi bật (hiển thị — dữ liệu shop thật chờ BE có entity Shop). */
-const FEATURED_SHOPS = [
-  { slug: 'dafl-official', name: 'DAFL Official', tag: 'Chính hãng', rating: '4.9', sold: '12k đã bán' },
-  { slug: 'lumiere-beauty', name: 'Lumière Beauty', tag: 'Chính hãng', rating: '4.8', sold: '8,5k đã bán' },
-  { slug: 'pureskin-lab', name: 'PureSkin Lab', tag: 'Skincare', rating: '4.9', sold: '6k đã bán' },
-  { slug: 'rose-botanica', name: 'Rose Botanica', tag: 'Thiên nhiên', rating: '4.7', sold: '4k đã bán' },
-];
-
-/** Các mốc vòng đời đơn theo tài liệu nghiệp vụ §4/§8 (dùng vẽ stepper ở chi tiết đơn). */
-const ORDER_FLOW_STEPS = ['Đặt hàng', 'Thanh toán', 'Xác nhận', 'Đang giao', 'Đã giao', 'Hoàn tất'];
-const ORDER_STEP_INDEX: Record<string, number> = {
-  Pending: 0, Expired: 0, Paid: 1, Confirmed: 2, Preparing: 2, Shipping: 3, Delivered: 4, Completed: 5,
-};
-
-/** Đọc giỏ khách (localStorage) — giỏ của khách chưa đăng nhập (CN-06.1). */
-const readGuestCart = (): CartItem[] => {
-  try {
-    const raw = window.localStorage.getItem(GUEST_CART_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((i: any) => i && i.product && typeof i.product.id === 'string')
-      .map((i: any) => ({
-        product: i.product as Product,
-        quantity: Math.max(1, Number(i.quantity) || 1),
-      }));
-  } catch {
-    return [];
-  }
-};
-
-const clearGuestCartStorage = () => {
-  try {
-    window.localStorage.removeItem(GUEST_CART_STORAGE_KEY);
-  } catch {
-    /* bỏ qua */
-  }
-};
-
-/** Map giỏ server (CartDto của BE) sang CartItem của FE, giữ cờ giá thay đổi từ lần đồng bộ trước. */
-const mapServerCart = (dto: ServerCartDto, prev: CartItem[]): CartItem[] =>
-  (dto.items || []).map(si => {
-    const prevItem = prev.find(p => p.product.id === si.productId);
-    let priceChanged = false;
-    let previousPrice: number | undefined;
-    if (prevItem) {
-      if (prevItem.priceChanged) {
-        priceChanged = true;
-        previousPrice = prevItem.previousPrice;
-      } else if (prevItem.product.price !== si.unitPrice) {
-        priceChanged = true;
-        previousPrice = prevItem.product.price;
-      }
-    }
-    return {
-      product: {
-        id: si.productId,
-        categoryId: prevItem?.product.categoryId || '',
-        categoryName: prevItem?.product.categoryName || '',
-        name: si.productName,
-        slug: prevItem?.product.slug || '',
-        description: prevItem?.product.description || '',
-        price: si.unitPrice,
-        originalPrice: prevItem?.product.originalPrice,
-        availableStock: si.availableStock,
-        imageUrl: si.productImageUrl || prevItem?.product.imageUrl || '',
-        rating: prevItem?.product.rating,
-        reviewCount: prevItem?.product.reviewCount,
-      },
-      quantity: si.quantity,
-      serverItemId: si.id,
-      isAvailable: si.isAvailable,
-      priceChanged,
-      previousPrice,
-    };
-  });
 
 export default function App() {
   const navigate = useNavigate();
@@ -201,33 +136,25 @@ export default function App() {
     pathnameRef.current = location.pathname;
   }, [location.pathname]);
 
-  // Navigation & Catalog (CN-04: phân trang server 12/trang + sort + khoảng giá)
+  // Catalog state
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [sortOrder, setSortOrder] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [priceFromText, setPriceFromText] = useState('');
   const [priceToText, setPriceToText] = useState('');
   const [priceRange, setPriceRange] = useState<{ from: number | null; to: number | null }>({ from: null, to: null });
   const [priceFilterError, setPriceFilterError] = useState<string | null>(null);
-  // Khoảng giá có sẵn: bấm 1 chạm là lọc luôn (đơn vị đồng).
-  const PRICE_PRESETS: { label: string; from: string; to: string }[] = [
-    { label: 'Dưới 100.000đ', from: '', to: '100000' },
-    { label: '100.000đ – 300.000đ', from: '100000', to: '300000' },
-    { label: '300.000đ – 500.000đ', from: '300000', to: '500000' },
-    { label: '500.000đ – 1.000.000đ', from: '500000', to: '1000000' },
-    { label: 'Trên 1.000.000đ', from: '1000000', to: '' },
-  ];
   const [activePricePreset, setActivePricePreset] = useState<number | null>(null);
   const [catalogPage, setCatalogPage] = useState(1);
   const [catalogHasNext, setCatalogHasNext] = useState(false);
   const [catalogKnownTotal, setCatalogKnownTotal] = useState<number | null>(null);
   const catalogRequestSeq = useRef(0);
 
-  // Hero carousel trang chủ: tự chạy 4s/slide, có thể bấm dot / prev-next để đổi.
+  // Hero carousel & Flash sale timer
   const [heroSlide, setHeroSlide] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -236,15 +163,13 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Flash Sale: đồng hồ đếm ngược tới 23:59:59 hôm nay, cập nhật mỗi giây;
-  // hết giờ thì tự reset sang ngày hôm sau (đích luôn là cuối ngày hiện tại).
   const [flashNow, setFlashNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setFlashNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // Product Detail State
+  // Product Detail state
   const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
   const [productDetailLoading, setProductDetailLoading] = useState(false);
   const [productNotFound, setProductNotFound] = useState(false);
@@ -252,16 +177,14 @@ export default function App() {
   const [detailTab, setDetailTab] = useState<'desc' | 'ingredients' | 'policy'>('desc');
   const [profileSection, setProfileSection] = useState<'info' | 'addresses' | 'password'>('info');
 
-  // Cart State — giỏ hiển thị: khách = localStorage, đã đăng nhập = giỏ server (CN-06)
+  // Cart & Voucher state
   const [cart, setCart] = useState<CartItem[]>(() => readGuestCart());
-
-  // Voucher State
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [voucherCodeInput, setVoucherCodeInput] = useState('');
-  const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; discountAmount: number } | null>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
   const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
 
-  // Checkout State
+  // Checkout state
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -275,17 +198,11 @@ export default function App() {
   const checkoutIdemKeyRef = useRef<string | null>(null);
   const [orderStatus, setOrderStatus] = useState<string>('Pending');
   const [timeLeft, setTimeLeft] = useState<number>(15 * 60);
+  const [embeddedPaymentModal, setEmbeddedPaymentModal] = useState<EmbeddedPaymentModalState | null>(null);
 
-  // Dedicated Embedded PayOS Modal for paying any pending order from order history
-  const [embeddedPaymentModal, setEmbeddedPaymentModal] = useState<{
-    orderCode: number;
-    checkoutUrl: string;
-    totalAmount: number;
-  } | null>(null);
-
-  // Orders State (CN-08: list phân trang + lọc theo StatusLabel + chi tiết + hủy)
+  // Orders state
   const [orderHistory, setOrderHistory] = useState<OrderHistory[]>([]);
-  const [orderHistoryLoading, setOrderHistoryLoading] = useState(false);
+  const [, setOrderHistoryLoading] = useState(false);
   const [ordersList, setOrdersList] = useState<OrderHistory[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersPageNum, setOrdersPageNum] = useState(1);
@@ -299,9 +216,17 @@ export default function App() {
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelSuccessCode, setCancelSuccessCode] = useState<string | null>(null);
+  const [confirmReceivedBusy, setConfirmReceivedBusy] = useState(false);
+  const [returnTarget, setReturnTarget] = useState<OrderHistory | null>(null);
+  const [returnProductId, setReturnProductId] = useState('');
+  const [returnQty, setReturnQty] = useState(1);
+  const [returnReason, setReturnReason] = useState('Sản phẩm lỗi / hư hỏng');
+  const [returnNote, setReturnNote] = useState('');
+  const [returnBusy, setReturnBusy] = useState(false);
+  const [returnError, setReturnError] = useState<string | null>(null);
   const ordersRequestSeq = useRef(0);
 
-  // Profile State (CN-03)
+  // Profile & Password state
   const [profileFullName, setProfileFullName] = useState('');
   const [profilePhone, setProfilePhone] = useState('');
   const [profileEmail, setProfileEmail] = useState('');
@@ -310,28 +235,24 @@ export default function App() {
   const [profilePhoneError, setProfilePhoneError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState(false);
 
-  // Đổi mật khẩu (CN-03.2)
   const [cpCurrent, setCpCurrent] = useState('');
   const [cpNew, setCpNew] = useState('');
   const [cpConfirm, setCpConfirm] = useState('');
-  const [cpErrors, setCpErrors] = useState<{ current?: string; next?: string; confirm?: string }>({});
+  const [cpErrors, setCpErrors] = useState<ChangePasswordErrors>({});
   const [cpSuccess, setCpSuccess] = useState(false);
   const [cpBusy, setCpBusy] = useState(false);
 
-  // Đặt mật khẩu cho tài khoản chưa có mật khẩu (CN-03)
   const [setPasswordValue, setSetPasswordValue] = useState('');
   const [setPasswordConfirm, setSetPasswordConfirm] = useState('');
   const [setPasswordError, setSetPasswordError] = useState<string | null>(null);
   const [setPasswordDone, setSetPasswordDone] = useState(false);
   const [settingPassword, setSettingPassword] = useState(false);
 
-  // Auth State (JWT — CN-02)
+  // Auth & Membership points state
   const [user, setUser] = useState<User | null>(null);
-
-  // Điểm hội viên dùng ở checkout — đợt 15 (BE: CheckoutCommand.PointsToUse, 1 điểm = 1.000đ).
   const [pointsToUse, setPointsToUse] = useState(0);
-  const [membershipPoints, setMembershipPoints] = useState<{ availablePoints: number; maxPointsPercent: number; tierLabel: string } | null>(null);
-  const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
+  const [membershipPoints, setMembershipPoints] = useState<MembershipPointsSummary | null>(null);
+  const [, setAuthTab] = useState<'login' | 'register'>('login');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [registerName, setRegisterName] = useState('');
@@ -347,10 +268,9 @@ export default function App() {
   const [registerSuccess, setRegisterSuccess] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
 
-  // User Account Dropdown Toggle State
+  // Account dropdown
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const accountDropdownRef = useRef<HTMLDivElement | null>(null);
-
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (accountDropdownRef.current && !accountDropdownRef.current.contains(event.target as Node)) {
@@ -365,37 +285,15 @@ export default function App() {
     };
   }, [isAccountDropdownOpen]);
 
-  // Theme State: 'light' or 'dark' (Defaulting to light, persisted in localStorage)
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = localStorage.getItem('dafl_theme');
-    return (saved === 'dark' || saved === 'light') ? saved : 'light';
-  });
+  const { theme, toggleTheme } = useTheme();
+  const { toastAlert, showToast } = useToast();
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('dafl_theme', theme);
-  }, [theme]);
-
-  const toggleTheme = () => {
-    setTheme(prev => (prev === 'light' ? 'dark' : 'light'));
-  };
-
-  // Notifications State & SignalR
+  // Notifications & SignalR
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
-  const [toastAlert, setToastAlert] = useState<{ title: string; message: string; type: string; testId?: string } | null>(null);
   const signalRConnection = useRef<signalR.HubConnection | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
 
-  const showToast = useCallback((title: string, message: string, type: string, testId?: string) => {
-    setToastAlert({ title, message, type, testId });
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastAlert(null);
-    }, 5000);
-  }, []);
-
-  // Sync profile form when user session updates
+  // Sync profile form with user session
   useEffect(() => {
     if (user) {
       setProfileFullName(user.fullName);
@@ -408,7 +306,7 @@ export default function App() {
     }
   }, [user]);
 
-  // Giỏ khách: persist xuống localStorage mỗi khi giỏ hiển thị thay đổi trong lúc chưa đăng nhập.
+  // Persist guest cart in localStorage when unauthenticated
   useEffect(() => {
     if (!authInitialized || user) return;
     try {
@@ -418,7 +316,7 @@ export default function App() {
     }
   }, [cart, user, authInitialized]);
 
-  // 401 handler (CN-02 E3): phiên hết hạn → đăng xuất cục bộ + về màn hình đăng nhập kèm thông báo.
+  // 401 handler (CN-02 E3)
   useEffect(() => {
     setSessionExpiredHandler(() => {
       setUser(null);
@@ -434,7 +332,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 1. Initial Load: Categories, Vouchers, User Session (JWT)
+  // Initial load
   useEffect(() => {
     fetchCategories();
     fetchVouchers();
@@ -442,14 +340,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Thông báo phụ thuộc người dùng: tải lại khi đăng nhập/đăng xuất
   useEffect(() => {
     fetchNotifications();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  // Quyền admin cho Header: 1 lần gọi GET /api/admin/profile khi đã đăng nhập,
-  // cache trong phiên (403 → ẩn link, không spam API mỗi lần render).
+  // Admin check for Header
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
     if (!user) {
@@ -469,7 +365,7 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const { body } = await apiJson<{ role?: string }>('/api/admin/profile', { skipAuthHandler: true });
+        const { body } = await fetchAdminProfile();
         const ok = !!body?.success && body.data != null && (body.data.role === 'SuperAdmin' || body.data.role === 'Admin');
         if (cancelled) return;
         setIsAdmin(ok);
@@ -478,14 +374,14 @@ export default function App() {
           sessionStorage.setItem('dafl_is_admin', ok ? '1' : '0');
         } catch { /* bỏ qua */ }
       } catch {
-        /* offline: ẩn link admin */
+        /* offline */
       }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  // Đơn hàng: tải lại trang danh sách khi đổi người dùng / bộ lọc / trang
+  // Orders synchronization
   useEffect(() => {
     if (user) {
       fetchOrdersPage(ordersPageNum, orderStatusFilter);
@@ -502,7 +398,7 @@ export default function App() {
     setCancelSuccessCode(null);
   }, [orderStatusFilter]);
 
-  // Debounce search query with 350ms delay
+  // Debounce search query
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery);
@@ -510,9 +406,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Nút "Áp dụng" cho khoảng giá: áp dụng ngay cùng phép tính với debounce bên dưới.
-  // Nhận giá trị truyền vào để nút khoảng giá có sẵn áp dụng ngay trong cùng 1 lần bấm
-  // (setState là bất đồng bộ nên không đọc lại state vừa set).
   const applyPriceFilterNow = (fromText: string = priceFromText, toText: string = priceToText) => {
     const from = fromText.trim() === '' ? null : Number(fromText.replace(/[^\d]/g, ''));
     const to = toText.trim() === '' ? null : Number(toText.replace(/[^\d]/g, ''));
@@ -524,7 +417,6 @@ export default function App() {
     setPriceRange(prev => (prev.from === from && prev.to === to ? prev : { from, to }));
   };
 
-  // Bấm 1 khoảng giá có sẵn: bấm lại chính nó thì bỏ chọn; bấm mới thì điền 2 ô Từ/Đến và áp dụng ngay.
   const applyPricePreset = (index: number) => {
     if (activePricePreset === index) {
       setActivePricePreset(null);
@@ -540,7 +432,6 @@ export default function App() {
     applyPriceFilterNow(preset.from, preset.to);
   };
 
-  // Debounce khoảng giá: from > to → lỗi price-filter-error và KHÔNG áp dụng lọc (CN-04.2)
   useEffect(() => {
     const timer = setTimeout(() => {
       const from = priceFromText.trim() === '' ? null : Number(priceFromText.replace(/[^\d]/g, ''));
@@ -550,13 +441,11 @@ export default function App() {
         return;
       }
       setPriceFilterError(null);
-      // Chỉ đổi state khi giá trị thật sự khác — tránh reset phân trang oan lúc mount.
       setPriceRange(prev => (prev.from === from && prev.to === to ? prev : { from, to }));
     }, 500);
     return () => clearTimeout(timer);
   }, [priceFromText, priceToText]);
 
-  // Đổi bộ lọc → quay về trang 1
   useEffect(() => {
     setCatalogPage(1);
   }, [selectedCategory, debouncedSearch, sortOrder, priceRange]);
@@ -566,8 +455,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCategory, debouncedSearch, sortOrder, priceRange, catalogPage]);
 
-  // Vào trang giỏ: đồng bộ lại giỏ (server nếu đã đăng nhập, giá/tồn mới nếu là khách)
-  // + chuẩn bị Idempotency-Key cho phiên checkout (CN-07 E5).
+  // Cart page synchronization
   useEffect(() => {
     if (location.pathname !== '/cart') return;
     if (!checkoutIdemKeyRef.current) {
@@ -581,13 +469,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, user?.id]);
 
-  // 2. Setup SignalR Real-time WebSocket connection (JWT qua accessTokenFactory)
+  // SignalR Real-time WebSocket connection
   useEffect(() => {
     const hubUrl = `${API_BASE || 'http://localhost:5000'}/hubs/notifications`;
     const connection = new signalR.HubConnectionBuilder()
       .withUrl(hubUrl, {
         accessTokenFactory: () => getToken() || '',
-        transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling
+        transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling,
       })
       .withAutomaticReconnect()
       .configureLogging(signalR.LogLevel.Warning)
@@ -600,7 +488,7 @@ export default function App() {
         message: notif.message || '',
         type: notif.type || 'System',
         isRead: false,
-        createdAt: notif.createdAt || new Date().toISOString()
+        createdAt: notif.createdAt || new Date().toISOString(),
       };
       setNotifications(prev => [newNotif, ...prev]);
       showToast(newNotif.title, newNotif.message, newNotif.type);
@@ -633,7 +521,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutResult, embeddedPaymentModal, user?.id]);
 
-  // 3. Timer countdown for PayOS stock reservation
+  // Timer countdown for PayOS stock reservation
   useEffect(() => {
     if (!checkoutResult || orderStatus === 'Paid') return;
     const interval = setInterval(() => {
@@ -649,13 +537,12 @@ export default function App() {
     return () => clearInterval(interval);
   }, [checkoutResult, orderStatus]);
 
-  // 4. Poll order payment status
+  // Poll order payment status
   useEffect(() => {
     if (!checkoutResult || orderStatus === 'Paid' || orderStatus === 'Expired') return;
     const pollInterval = setInterval(async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/payments/status/${checkoutResult.orderCode}`);
-        const json: ApiResponse<any> = await res.json();
+        const json = await fetchPaymentStatusApi(checkoutResult.orderCode);
         if (json.success && json.data.status === 'Paid') {
           setOrderStatus('Paid');
           fetchOrderHistory();
@@ -669,13 +556,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutResult, orderStatus]);
 
-  // ------------------------------------------
   // Data Fetching Helpers
-  // ------------------------------------------
   const fetchCategories = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/categories`);
-      const json: ApiResponse<Category[]> = await res.json();
+      const json = await fetchCategoriesApi();
       if (json.success && json.data && json.data.length > 0) {
         setCategories(json.data);
       } else {
@@ -688,8 +572,7 @@ export default function App() {
 
   const fetchVouchers = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/vouchers`);
-      const json: ApiResponse<Voucher[]> = await res.json();
+      const json = await fetchVouchersApi();
       if (json.success && json.data && json.data.length > 0) {
         setVouchers(json.data);
       } else {
@@ -700,7 +583,6 @@ export default function App() {
     }
   };
 
-  /** Danh mục CN-04: phân trang server 12/trang (xin 13 để thăm dò trang sau), giữ bộ lọc khi chuyển trang. */
   const fetchProductsPage = async () => {
     const seq = ++catalogRequestSeq.current;
     setLoading(true);
@@ -714,8 +596,7 @@ export default function App() {
       if (priceRange.to !== null) params.append('priceTo', String(priceRange.to));
       if (sortOrder !== 'newest') params.append('sort', sortOrder);
 
-      const res = await fetch(`${API_BASE}/api/products?${params.toString()}`);
-      const json: ApiResponse<Product[]> = await res.json();
+      const json = await fetchProductsPageApi(params);
       if (seq !== catalogRequestSeq.current) return;
       if (json.success && Array.isArray(json.data)) {
         setCatalogHasNext(json.data.length > CATALOG_PAGE_SIZE);
@@ -732,7 +613,6 @@ export default function App() {
     }
   };
 
-  /** Chế độ offline: lọc + phân trang client trên dữ liệu dự phòng để trang vẫn dùng được. */
   const applyFallbackCatalog = () => {
     let filtered = [...FALLBACK_PRODUCTS];
     if (selectedCategory) filtered = filtered.filter(p => p.categoryId === selectedCategory);
@@ -769,8 +649,7 @@ export default function App() {
     if (authUser.address) setShippingAddress(authUser.address);
   };
 
-  // Đợt 15: tải số dư điểm hội viên khi đăng nhập để dùng ở checkout (GET /api/membership/me).
-  // Chưa đăng nhập hoặc chưa tải xong → membershipPoints null → mục dùng điểm ẩn.
+  // Membership points balance
   useEffect(() => {
     if (!user?.id) {
       setMembershipPoints(null);
@@ -780,7 +659,7 @@ export default function App() {
     let cancelled = false;
     void (async () => {
       try {
-        const { body } = await apiJson<{ availablePoints: number; maxPointsPercent: number; tierLabel: string }>('/api/membership/me');
+        const { body } = await fetchMembershipPointsApi();
         if (!cancelled && body?.success && body.data) {
           setMembershipPoints({
             availablePoints: body.data.availablePoints ?? 0,
@@ -795,7 +674,6 @@ export default function App() {
     return () => { cancelled = true; };
   }, [user?.id]);
 
-  /** Khôi phục phiên từ JWT đã lưu: /me trả data=null khi token hết hạn/không hợp lệ → coi như hết phiên (E3). */
   const fetchUserSession = async () => {
     const token = getToken();
     if (!token) {
@@ -803,18 +681,15 @@ export default function App() {
       return;
     }
     try {
-      const { body } = await apiJson<User>('/api/auth/me', { skipAuthHandler: true });
+      const { body } = await fetchAuthMe();
       if (body?.success && body.data) {
         applyAuthenticatedUser(body.data);
         await loadServerCart();
       } else if (body) {
-        // Server phản hồi nhưng không còn phiên → token hết hạn.
         clearToken();
         setSessionExpired(true);
       }
-      // body null (không parse được) → giữ token, thử lại ở lần tải sau.
     } catch {
-      // Mất mạng: giữ token trong máy, không kết luận hết phiên.
       console.warn('Auth check offline');
     } finally {
       setAuthInitialized(true);
@@ -823,9 +698,7 @@ export default function App() {
 
   const fetchNotifications = async () => {
     try {
-      const query = user?.id ? `?userId=${encodeURIComponent(user.id)}` : '';
-      const res = await fetch(`${API_BASE}/api/notifications${query}`);
-      const json: ApiResponse<NotificationItem[]> = await res.json();
+      const json = await fetchNotificationsApi(user?.id);
       if (json.success && json.data && json.data.length > 0) {
         setNotifications(json.data);
       } else {
@@ -836,9 +709,7 @@ export default function App() {
     }
   };
 
-  // ------------------------------------------
-  // Product Detail (CN-05)
-  // ------------------------------------------
+  // Product Detail
   const loadProductDetailById = async (productId: string) => {
     if (lastLoadedProductIdRef.current === productId && selectedProduct?.id === productId) {
       return;
@@ -851,12 +722,10 @@ export default function App() {
       setSelectedProduct(null);
     }
     try {
-      const res = await fetch(`${API_BASE}/api/products/${productId}`);
-      const json: ApiResponse<ProductDetail> = await res.json();
+      const json = await fetchProductDetailApi(productId);
       if (json.success && json.data && typeof json.data === 'object' && 'id' in json.data) {
         setSelectedProduct({ ...json.data, evaluations: json.data.evaluations || [] });
       } else {
-        // BE trả success=false cho sản phẩm không tồn tại/ngừng bán → trang 404 (CN-05.3).
         setSelectedProduct(null);
         setProductNotFound(true);
       }
@@ -874,12 +743,12 @@ export default function App() {
   };
 
   const openProductDetail = (product: Product) => {
+    setSelectedProduct({ ...product, evaluations: [] });
+    setDetailQuantity(1);
     navigateTo('product', product.id);
   };
 
-  // ------------------------------------------
-  // Cart Operations (CN-06: hai tầng khách/server)
-  // ------------------------------------------
+  // Cart & Voucher
   const applyServerCart = useCallback((dto: ServerCartDto) => {
     setCart(prev => mapServerCart(dto, prev));
     if (dto.notice) {
@@ -889,29 +758,33 @@ export default function App() {
 
   const loadServerCart = useCallback(async () => {
     try {
-      const { body } = await apiJson<ServerCartDto>('/api/cart');
+      const { body } = await fetchServerCartApi();
       if (body?.success && body.data) {
         setCart(prev => mapServerCart(body.data as ServerCartDto, prev));
       }
     } catch {
-      /* offline: giữ giỏ đang hiển thị */
+      /* offline */
     }
   }, []);
 
-  /** Khách mở giỏ: đồng bộ giá/tồn mới nhất từ chi tiết sản phẩm; 404 → đánh dấu ngừng bán. */
   const syncGuestCartFromServer = async () => {
     const current = readGuestCart();
     if (current.length === 0) return;
     const synced = await Promise.all(current.map(async item => {
       try {
-        const res = await fetch(`${API_BASE}/api/products/${item.product.id}`);
-        const json: ApiResponse<ProductDetail> = await res.json();
+        const json = await fetchProductDetailApi(item.product.id);
         if (json.success && json.data && typeof json.data === 'object' && 'id' in json.data) {
           const fresh = json.data;
           const priceChanged = fresh.price !== item.product.price;
           return {
             ...item,
-            product: { ...item.product, price: fresh.price, availableStock: fresh.availableStock, imageUrl: fresh.imageUrl || item.product.imageUrl, name: fresh.name },
+            product: {
+              ...item.product,
+              price: fresh.price,
+              availableStock: fresh.availableStock,
+              imageUrl: fresh.imageUrl || item.product.imageUrl,
+              name: fresh.name,
+            },
             isAvailable: fresh.availableStock > 0 ? item.isAvailable : false,
             priceChanged: priceChanged || item.priceChanged,
             previousPrice: priceChanged ? item.product.price : item.previousPrice,
@@ -929,7 +802,6 @@ export default function App() {
     showToast('Đã thêm vào giỏ hàng', `Đã thêm ${product.name} vào giỏ hàng.`, 'Cart', 'cart-added-toast');
   };
 
-  /** Thêm vào giỏ của khách (localStorage): cộng dồn + kẹp theo tồn kho (CN-06.2). */
   const addToGuestCart = (product: Product, qty: number) => {
     const stock = product.availableStock;
     setCart(prev => {
@@ -957,15 +829,11 @@ export default function App() {
     setCheckoutResult(null);
     setOrderStatus('Pending');
     if (!user) {
-      // CN-06.2: KHÔNG còn cổng đăng nhập — ai cũng thêm giỏ được.
       addToGuestCart(product, qty);
       return;
     }
     try {
-      const { body } = await apiJson<ServerCartDto>('/api/cart/items', {
-        method: 'POST',
-        body: JSON.stringify({ productId: product.id, quantity: qty }),
-      });
+      const { body } = await addServerCartItemApi(product.id, qty);
       if (body?.success && body.data) {
         applyServerCart(body.data);
         if (!body.data.notice) toastAddedToCart(product);
@@ -979,13 +847,11 @@ export default function App() {
     }
   };
 
-  /** Mua ngay (CN-05.2): thêm vào giỏ rồi chuyển thẳng sang trang giỏ/checkout. */
   const handleBuyNow = async (product: Product, qty: number = 1) => {
     setCheckoutResult(null);
     setOrderStatus('Pending');
     if (!user) {
       addToGuestCart(product, qty);
-      // CN-07 bước 1: chưa đăng nhập → qua đăng nhập rồi quay lại /cart để thanh toán (E4).
       sessionStorage.setItem('dafl_return_route', '/cart');
       navigate('/login');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1011,10 +877,7 @@ export default function App() {
     }
     if (!item.serverItemId) return;
     try {
-      const { body } = await apiJson<ServerCartDto>(`/api/cart/items/${item.serverItemId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ quantity: nextQty }),
-      });
+      const { body } = await updateServerCartItemApi(item.serverItemId, nextQty);
       if (body?.success && body.data) applyServerCart(body.data);
       else if (body) showToast('Không cập nhật được giỏ', body.message || 'Vui lòng thử lại.', 'System');
     } catch {
@@ -1037,7 +900,7 @@ export default function App() {
     }
     if (!item.serverItemId) return;
     try {
-      const { body } = await apiJson<ServerCartDto>(`/api/cart/items/${item.serverItemId}`, { method: 'DELETE' });
+      const { body } = await removeServerCartItemApi(item.serverItemId);
       if (body?.success && body.data) applyServerCart(body.data);
       else if (body) showToast('Không xóa được sản phẩm', body.message || 'Vui lòng thử lại.', 'System');
     } catch {
@@ -1045,15 +908,13 @@ export default function App() {
     }
   };
 
-  // Tổng tiền chỉ tính các dòng còn đặt được (CN-06.5: dòng ngừng bán bị loại khỏi tổng).
+  // Cart & totals calculations
   const orderableItems = cart.filter(item => item.isAvailable !== false);
   const rawSubTotal = orderableItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const discountAmount = appliedVoucher ? appliedVoucher.discountAmount : 0;
   const shippingFeeEstimate = orderableItems.length === 0 || rawSubTotal >= FREE_SHIPPING_THRESHOLD || appliedVoucher?.code === 'FREESHIP'
     ? 0
     : SHIPPING_FEE;
-  // Đợt 15 — dùng điểm hội viên: 1 điểm = 1.000đ, trần = min(số dư, floor(tiền hàng sau voucher × maxPointsPercent% / 1000));
-  // mã FORDEV thì không dùng điểm (trần 0). Kẹp ở đây để tổng tiền/payload luôn khớp dù voucher đổi sau khi đã chọn điểm.
   const goodsAfterVoucher = Math.max(0, rawSubTotal - discountAmount);
   const maxPointsAllowed = membershipPoints && appliedVoucher?.code !== 'FORDEV'
     ? Math.min(
@@ -1071,21 +932,14 @@ export default function App() {
     if (!code) return;
 
     try {
-      const res = await fetch(`${API_BASE}/api/vouchers/apply`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, cartAmount: rawSubTotal })
-      });
-      const json = await res.json();
-
+      const json = await applyVoucherApi(code, rawSubTotal);
       if (json.success && json.data) {
         setAppliedVoucher({
           code: json.data.code,
-          discountAmount: json.data.discountAmount
+          discountAmount: json.data.discountAmount,
         });
         setVoucherMessage(json.data.message);
       } else if (json && json.message) {
-        // BE từ chối (không tồn tại/hết hạn/chưa đạt tối thiểu...) → hiện nguyên văn, không tự tính ở FE.
         setAppliedVoucher(null);
         setVoucherMessage(json.message);
       } else {
@@ -1121,9 +975,7 @@ export default function App() {
       : `Áp dụng thành công mã ${v.code}! Giảm ${formatPrice(disc)}.`);
   };
 
-  // ------------------------------------------
-  // Checkout (CN-07)
-  // ------------------------------------------
+  // Checkout
   const handleRequireAuth = () => {
     sessionStorage.setItem('dafl_return_route', '/cart');
     showToast('Yêu cầu đăng nhập', 'Vui lòng đăng nhập tài khoản để tiến hành thanh toán đơn hàng.', 'System');
@@ -1147,7 +999,6 @@ export default function App() {
       setCheckoutError('Giỏ hàng không có sản phẩm khả dụng để đặt hàng.');
       return;
     }
-    // CN-07 E2: giá đã thay đổi → thông báo và yêu cầu khách xác nhận lại, không tự đặt.
     if (priceChangeSignature && priceChangeSignature !== ackedPriceSignature) {
       setShowPriceChangedNotice(true);
       setAckedPriceSignature(priceChangeSignature);
@@ -1172,12 +1023,11 @@ export default function App() {
         userId: user?.id,
         items: orderableItems.map(item => ({
           productId: item.product.id,
-          quantity: item.quantity
+          quantity: item.quantity,
         })),
         paymentMethod: values?.paymentMethod ?? 'COD',
         orderNote: shipping?.note,
         idempotencyKey: idemKey,
-        // Khối giao hàng có cấu trúc — BE lưu snapshot vào đơn. Mã địa giới gửi dạng STRING theo DTO của BE.
         ...(shipping
           ? {
               shipping: {
@@ -1197,13 +1047,7 @@ export default function App() {
           : {}),
       };
 
-      const res = await apiFetch('/api/orders/checkout', {
-        method: 'POST',
-        headers: { 'Idempotency-Key': idemKey },
-        body: JSON.stringify(payload)
-      });
-
-      const json: ApiResponse<CheckoutResult> = await res.json();
+      const json = await checkoutOrderApi(payload, idemKey);
       if (json.success && json.data) {
         setCheckoutResult({
           ...json.data,
@@ -1212,38 +1056,31 @@ export default function App() {
         setOrderStatus('Pending');
         setTimeLeft(15 * 60);
         setLastOrderAddress(values?.shippingAddress ?? shippingAddress);
-        // Đặt thành công → phiên checkout kết thúc, lần vào sau dùng key mới (E5).
         checkoutIdemKeyRef.current = null;
         setPointsToUse(0);
         setAckedPriceSignature('');
-        // BE đã xóa các sản phẩm đã đặt khỏi giỏ server → đồng bộ lại giỏ hiển thị.
         await loadServerCart();
         fetchOrderHistory();
-        // Tick "Lưu làm địa chỉ mặc định": lưu vào sổ địa chỉ (field setAsDefault + mã dạng string theo BE).
         if (shipping?.saveAsDefault) {
           try {
-            await apiFetch('/api/addresses', {
-              method: 'POST',
-              body: JSON.stringify({
-                recipientName: shipping.recipientName,
-                phone: shipping.phone,
-                provinceCode: String(shipping.provinceCode),
-                provinceName: shipping.provinceName,
-                districtCode: String(shipping.districtCode),
-                districtName: shipping.districtName,
-                wardCode: String(shipping.wardCode),
-                wardName: shipping.wardName,
-                detailAddress: shipping.detailAddress,
-                note: shipping.note,
-                setAsDefault: true,
-              }),
+            await saveDefaultAddressApi({
+              recipientName: shipping.recipientName,
+              phone: shipping.phone,
+              provinceCode: String(shipping.provinceCode),
+              provinceName: shipping.provinceName,
+              districtCode: String(shipping.districtCode),
+              districtName: shipping.districtName,
+              wardCode: String(shipping.wardCode),
+              wardName: shipping.wardName,
+              detailAddress: shipping.detailAddress,
+              note: shipping.note,
+              setAsDefault: true,
             });
           } catch (saveErr) {
             console.warn('Không lưu được địa chỉ vào sổ địa chỉ:', saveErr);
           }
         }
       } else {
-        // Lỗi BE (voucher/hết hàng/giá) → hiện NGUYÊN VĂN thông điệp (CN-07 E1/E2 + Mục 11.2).
         const message = json.message || 'Không thể tạo đơn hàng.';
         setCheckoutError(message);
         if (message.includes('Mã giảm giá')) {
@@ -1265,8 +1102,7 @@ export default function App() {
   const handleSimulatePaymentSuccess = async () => {
     if (!checkoutResult) return;
     try {
-      const res = await fetch(`${API_BASE}/api/payments/status/${checkoutResult.orderCode}`);
-      const json: ApiResponse<any> = await res.json();
+      const json = await fetchPaymentStatusApi(checkoutResult.orderCode);
       if (json.success && json.data?.status === 'Paid') {
         setOrderStatus('Paid');
         fetchOrderHistory();
@@ -1280,9 +1116,7 @@ export default function App() {
     }
   };
 
-  // ------------------------------------------
-  // Auth Operations (CN-01, CN-02 — JWT)
-  // ------------------------------------------
+  // Authentication
   const updateLoginEmail = (value: string) => {
     setLoginEmail(value);
     if (loginEmailError) setLoginEmailError(null);
@@ -1306,10 +1140,6 @@ export default function App() {
     setRegisterSuccess(false);
   };
 
-  /**
-   * Hoàn tất đăng nhập (mật khẩu): lưu JWT, merge giỏ khách vào giỏ server
-   * (CN-06.6) rồi quay lại trang đã lưu (E4) hoặc về trang chủ từ trang auth.
-   */
   const completeAuthentication = async (
     auth: AuthResult,
     toastTitle = 'Đăng nhập thành công',
@@ -1325,12 +1155,9 @@ export default function App() {
     if (guestItems.length > 0) {
       clearGuestCartStorage();
       try {
-        const { body } = await apiJson<ServerCartDto>('/api/cart/merge', {
-          method: 'POST',
-          body: JSON.stringify({
-            items: guestItems.map(i => ({ productId: i.product.id, quantity: i.quantity })),
-          }),
-        });
+        const { body } = await mergeGuestCartApi(
+          guestItems.map(i => ({ productId: i.product.id, quantity: i.quantity }))
+        );
         if (body?.success && body.data) {
           applyServerCart(body.data);
         } else {
@@ -1387,15 +1214,10 @@ export default function App() {
 
     setAuthLoading(true);
     try {
-      const { body } = await apiJson<AuthResult>('/api/auth/login', {
-        method: 'POST',
-        skipAuthHandler: true,
-        body: JSON.stringify({ email: rawEmail, password }),
-      });
+      const { body } = await loginApi(rawEmail, password);
       if (body?.success && body.data && body.data.token && body.data.user) {
         await completeAuthentication(body.data);
       } else {
-        // CN-02.3: một thông điệp chung, hiện dưới ô mật khẩu (một chỗ duy nhất).
         setLoginPasswordError(body ? getResponseError(body, 'Email hoặc mật khẩu không đúng') : 'Email hoặc mật khẩu không đúng');
       }
     } catch {
@@ -1419,19 +1241,14 @@ export default function App() {
     const confirmPassword = registerConfirmPassword;
 
     try {
-      const { body } = await apiJson<AuthResult>('/api/auth/register', {
-        method: 'POST',
-        skipAuthHandler: true,
-        body: JSON.stringify({
-          fullName,
-          email,
-          password,
-          confirmPassword,
-          phoneNumber,
-        }),
+      const { body } = await registerApi({
+        fullName,
+        email,
+        password,
+        confirmPassword,
+        phoneNumber,
       });
       if (body?.success) {
-        // CN-01.4: KHÔNG tự đăng nhập dù BE có trả token — bỏ token, chuyển sang tab Đăng nhập.
         setRegisterPassword('');
         setRegisterConfirmPassword('');
         setLoginEmail(email);
@@ -1443,7 +1260,6 @@ export default function App() {
         }
       } else {
         const message = body ? getResponseError(body, 'Không thể đăng ký tài khoản.') : 'Không thể đăng ký tài khoản.';
-        // Gán lỗi về đúng ô theo câu chữ của BE (CN-01.3).
         if (message.includes('Email')) {
           setRegisterFieldErrors({ email: message });
         } else if (message.includes('Số điện thoại')) {
@@ -1465,7 +1281,6 @@ export default function App() {
     }
   };
 
-  // Đặt mật khẩu cho tài khoản chưa có mật khẩu (trang Hồ sơ, CN-03).
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setSetPasswordError(null);
@@ -1479,11 +1294,7 @@ export default function App() {
     }
     setSettingPassword(true);
     try {
-      // BE SetPasswordRequest chỉ nhận { newPassword }.
-      const { body } = await apiJson<any>('/api/auth/set-password', {
-        method: 'POST',
-        body: JSON.stringify({ newPassword: setPasswordValue }),
-      });
+      const { body } = await setPasswordApi(setPasswordValue);
       if (body?.success) {
         setUser(prev => (prev ? { ...prev, hasPassword: true } : prev));
         setSetPasswordValue('');
@@ -1502,7 +1313,7 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
-      await apiFetch('/api/auth/logout', { method: 'POST', skipAuthHandler: true });
+      await logoutApi();
     } catch (err) {
       console.warn('Logout API offline:', err);
     } finally {
@@ -1533,16 +1344,13 @@ export default function App() {
       setAppliedVoucher(null);
       setVoucherMessage(null);
       setCheckoutResult(null);
-      // CN-06.7: đăng xuất → hiển thị lại giỏ khách; giỏ server giữ nguyên ở BE.
       setCart(readGuestCart());
       showToast('Đã đăng xuất', 'Hẹn gặp lại bạn!', 'System');
       navigateTo('home');
     }
   };
 
-  // ------------------------------------------
-  // Orders (CN-08)
-  // ------------------------------------------
+  // Orders
   const fetchOrderHistory = async () => {
     if (!getToken()) {
       setOrderHistory([]);
@@ -1550,7 +1358,7 @@ export default function App() {
     }
     setOrderHistoryLoading(true);
     try {
-      const { body } = await apiJson<OrderHistory[]>('/api/orders/history');
+      const { body } = await fetchOrderHistoryApi();
       if (body?.success && Array.isArray(body.data)) {
         setOrderHistory(body.data);
       } else if (body) {
@@ -1572,7 +1380,7 @@ export default function App() {
       params.append('page', String(page));
       params.append('pageSize', String(ORDERS_PAGE_SIZE + 1));
       if (statusLabel) params.append('status', statusLabel);
-      const { body } = await apiJson<OrderHistory[]>(`/api/orders?${params.toString()}`);
+      const { body } = await fetchOrdersPageApi(params);
       if (seq !== ordersRequestSeq.current) return;
       if (body?.success && Array.isArray(body.data)) {
         setOrdersHasNext(body.data.length > ORDERS_PAGE_SIZE);
@@ -1588,12 +1396,12 @@ export default function App() {
     setCancelSuccessCode(null);
     setOrderDetailLoading(true);
     try {
-      const { body } = await apiJson<OrderHistory>(`/api/orders/${order.id}`);
+      const { body } = await fetchOrderDetailApi(order.id);
       if (body?.success && body.data) {
         setSelectedOrder(body.data);
       }
     } catch {
-      /* giữ bản tóm tắt từ danh sách */
+      /* giữ bản tóm tắt */
     } finally {
       setOrderDetailLoading(false);
     }
@@ -1609,16 +1417,11 @@ export default function App() {
     setCancelBusy(true);
     setCancelError(null);
     try {
-      const { body } = await apiJson<any>(`/api/orders/${cancelTarget.id}/cancel`, {
-        method: 'POST',
-        body: JSON.stringify({ reason }),
-      });
+      const { body } = await cancelOrderApi(cancelTarget.id, reason);
       if (body?.success) {
         const code = cancelTarget.orderDisplayCode || `#${cancelTarget.orderCode}`;
         setCancelTarget(null);
         setCancelReasonText('');
-        // Cập nhật lại chi tiết + danh sách sau khi hủy (openOrderDetail sẽ xóa banner cũ,
-        // nên chỉ set thông báo thành công SAU khi tải lại chi tiết xong).
         await openOrderDetail(cancelTarget);
         setCancelSuccessCode(code);
         fetchOrdersPage(ordersPageNum, orderStatusFilter);
@@ -1631,6 +1434,71 @@ export default function App() {
       setCancelError('Không thể kết nối đến máy chủ. Vui lòng thử lại.');
     } finally {
       setCancelBusy(false);
+    }
+  };
+
+  const handleConfirmReceived = async (order: OrderHistory) => {
+    setConfirmReceivedBusy(true);
+    try {
+      const { body } = await confirmReceivedOrderApi(order.id);
+      if (body?.success) {
+        showToast('Hoàn tất đơn hàng', body.message || 'Cảm ơn bạn đã xác nhận nhận hàng!', 'Order');
+        await openOrderDetail(order);
+        fetchOrdersPage(ordersPageNum, orderStatusFilter);
+        fetchOrderHistory();
+        const memRes = await fetchMembershipPointsApi();
+        if (memRes.body?.success && memRes.body.data) {
+          setMembershipPoints({
+            availablePoints: memRes.body.data.availablePoints ?? 0,
+            maxPointsPercent: memRes.body.data.maxPointsPercent ?? 0,
+            tierLabel: memRes.body.data.tierLabel ?? '',
+          });
+        }
+      } else {
+        showToast('Không thể xác nhận', body?.message || 'Vui lòng thử lại sau.', 'System');
+      }
+    } catch {
+      showToast('Lỗi kết nối', 'Không thể kết nối đến máy chủ.', 'System');
+    } finally {
+      setConfirmReceivedBusy(false);
+    }
+  };
+
+  const handleCreateReturnRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!returnTarget) return;
+    if (!returnProductId) {
+      setReturnError('Vui lòng chọn sản phẩm cần trả.');
+      return;
+    }
+    if (!returnReason.trim()) {
+      setReturnError('Vui lòng nhập lý do trả hàng.');
+      return;
+    }
+    setReturnBusy(true);
+    setReturnError(null);
+    try {
+      const { body } = await createReturnRequestApi(returnTarget.id, {
+        productId: returnProductId,
+        quantity: Math.max(1, returnQty),
+        reason: returnReason.trim(),
+        note: returnNote.trim() || null,
+      });
+      if (body?.success) {
+        const target = returnTarget;
+        setReturnTarget(null);
+        setReturnNote('');
+        showToast('Đã gửi yêu cầu trả hàng', body.message || 'Quản trị viên sẽ xem xét và phản hồi.', 'Order');
+        await openOrderDetail(target);
+        fetchOrdersPage(ordersPageNum, orderStatusFilter);
+        fetchOrderHistory();
+      } else {
+        setReturnError(body?.message || 'Không thể gửi yêu cầu trả hàng.');
+      }
+    } catch {
+      setReturnError('Không thể kết nối đến máy chủ. Vui lòng thử lại.');
+    } finally {
+      setReturnBusy(false);
     }
   };
 
@@ -1663,7 +1531,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // If user accesses /notifications path directly, open modal and keep URL clean at /
   useEffect(() => {
     if (location.pathname === '/notifications') {
       setIsNotifOpen(true);
@@ -1671,7 +1538,6 @@ export default function App() {
     }
   }, [location.pathname, navigate]);
 
-  // Automatically clean up and redirect any legacy URLs with hash (e.g. #/cart, #/orders) to clean pathname
   useEffect(() => {
     if (window.location.hash) {
       const cleanHash = window.location.hash.replace(/^#\/?/, '');
@@ -1681,7 +1547,6 @@ export default function App() {
     }
   }, [navigate]);
 
-  // Sync product detail when route matches /product/:id
   useEffect(() => {
     if (matchedProductId) {
       loadProductDetailById(matchedProductId);
@@ -1691,9 +1556,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchedProductId]);
 
-  // ------------------------------------------
-  // Profile (CN-03.1) & Change Password (CN-03.2)
-  // ------------------------------------------
+  // Profile & Change Password
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = profileFullName.trim();
@@ -1707,14 +1570,10 @@ export default function App() {
 
     setSavingProfile(true);
     try {
-      const { body } = await apiJson<User>('/api/auth/profile', {
-        method: 'PUT',
-        body: JSON.stringify({
-          fullName: name,
-          phoneNumber: phone,
-          // Giữ nguyên địa chỉ legacy của user để không bị xóa khi BE gán đè.
-          address: user?.address,
-        }),
+      const { body } = await updateProfileApi({
+        fullName: name,
+        phoneNumber: phone,
+        address: user?.address,
       });
       if (body?.success && body.data) {
         setUser(body.data);
@@ -1735,7 +1594,7 @@ export default function App() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    const errors: { current?: string; next?: string; confirm?: string } = {};
+    const errors: ChangePasswordErrors = {};
     if (!cpCurrent) errors.current = 'Vui lòng nhập mật khẩu hiện tại.';
     if (!cpNew) {
       errors.next = 'Vui lòng nhập mật khẩu mới.';
@@ -1755,9 +1614,10 @@ export default function App() {
 
     setCpBusy(true);
     try {
-      const { body } = await apiJson<any>('/api/auth/change-password', {
-        method: 'POST',
-        body: JSON.stringify({ currentPassword: cpCurrent, newPassword: cpNew, confirmNewPassword: cpConfirm }),
+      const { body } = await changePasswordApi({
+        currentPassword: cpCurrent,
+        newPassword: cpNew,
+        confirmNewPassword: cpConfirm,
       });
       if (body?.success) {
         setCpCurrent('');
@@ -1767,7 +1627,6 @@ export default function App() {
         showToast('Đổi mật khẩu thành công', body.message || 'Mật khẩu của bạn đã được cập nhật.', 'System');
       } else {
         const message = body ? getResponseError(body, 'Không thể đổi mật khẩu.') : 'Không thể đổi mật khẩu.';
-        // Lỗi mật khẩu hiện tại sai → hiện dưới ô mật khẩu hiện tại.
         if (message.includes('hiện tại')) setCpErrors({ current: message });
         else if (message.includes('xác nhận')) setCpErrors({ confirm: message });
         else if (message.includes('trùng')) setCpErrors({ next: message });
@@ -1784,10 +1643,7 @@ export default function App() {
     if (!order.items || order.items.length === 0) return;
     if (user) {
       for (const it of order.items) {
-        await apiJson<ServerCartDto>('/api/cart/items', {
-          method: 'POST',
-          body: JSON.stringify({ productId: it.productId, quantity: it.quantity }),
-        }).catch(() => null);
+        await addServerCartItemApi(it.productId, it.quantity).catch(() => null);
       }
       await loadServerCart();
     } else {
@@ -1801,7 +1657,7 @@ export default function App() {
           description: `Sản phẩm từ đơn hàng #${order.orderCode}`,
           price: it.unitPrice,
           availableStock: 99,
-          imageUrl: it.productImageUrl || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80'
+          imageUrl: it.productImageUrl || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80',
         };
         return { product: existingProd, quantity: it.quantity };
       });
@@ -1821,8 +1677,7 @@ export default function App() {
 
   const handleSimulatePaymentForOrder = async (orderCode: number, _totalAmount?: number) => {
     try {
-      const res = await fetch(`${API_BASE}/api/payments/status/${orderCode}`);
-      const json: ApiResponse<any> = await res.json();
+      const json = await fetchPaymentStatusApi(orderCode);
       if (json.success && json.data?.status === 'Paid') {
         if (checkoutResult && checkoutResult.orderCode === orderCode) {
           setOrderStatus('Paid');
@@ -1841,13 +1696,11 @@ export default function App() {
     }
   };
 
-  // ------------------------------------------
-  // Notifications Handlers
-  // ------------------------------------------
+  // Notifications
   const markNotificationAsRead = async (id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
+    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, isRead: true } : n)));
     try {
-      await fetch(`${API_BASE}/api/notifications/${id}/read`, { method: 'PUT' });
+      await markNotificationReadApi(id);
     } catch (err) {
       console.warn('Mark read offline:', err);
     }
@@ -1856,32 +1709,13 @@ export default function App() {
   const markAllNotificationsAsRead = async () => {
     setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
     try {
-      await fetch(`${API_BASE}/api/notifications/read-all`, { method: 'PUT' });
+      await markAllNotificationsReadApi();
     } catch (err) {
       console.warn('Mark all read offline:', err);
     }
   };
 
   const unreadCount = notifications.filter(n => !n.isRead).length;
-  const formatPrice = (val: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
-  const formatTime = (secs: number) => {
-    const mins = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${mins.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
-
-  const orderStatusLabelOf = (order: OrderHistory): string =>
-    order.statusLabel || (order.status === 'Pending'
-      ? (order.paymentMethod === 'PayOS' ? 'Chờ thanh toán' : 'Chờ xác nhận')
-      : order.status === 'Paid' ? 'Chờ xác nhận'
-      : order.status === 'Confirmed' ? 'Đã xác nhận'
-      : order.status === 'Preparing' ? 'Đang chuẩn bị'
-      : order.status === 'Shipping' ? 'Đang giao'
-      : order.status === 'Delivered' ? 'Đã giao'
-      : order.status === 'Completed' ? 'Hoàn tất'
-      : order.status === 'ReturnRequested' ? 'Trả hàng'
-      : order.status === 'Cancelled' ? 'Đã hủy'
-      : order.status === 'Expired' ? 'Đã hết hạn' : order.status);
 
   const commonAuthProps = {
     authError,
@@ -1910,12 +1744,8 @@ export default function App() {
     onClearAuthErrors: clearAuthErrors,
   };
 
-  /** Lọc theo danh mục mỹ phẩm: khớp slug thì dùng id đó, không khớp thì về danh
-   *  mục đầu tiên. Không hardcode id danh mục. */
   const resolveCosmeticCategoryId = (slug: string): string | null =>
-    categories.find(c => c.slug === slug)?.id
-    ?? categories[0]?.id
-    ?? null;
+    categories.find(c => c.slug === slug)?.id ?? categories[0]?.id ?? null;
 
   const goToCosmeticCategory = (slug: string) => {
     const id = resolveCosmeticCategoryId(slug);
@@ -1924,19 +1754,16 @@ export default function App() {
     document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  /** Bán chạy: top sản phẩm theo rating rồi reviewCount (tối đa 4); gợi ý tối đa 4. */
   const bestSellerProducts = [...products]
     .sort((a, b) => ((b.rating ?? 0) - (a.rating ?? 0)) || ((b.reviewCount ?? 0) - (a.reviewCount ?? 0)))
     .slice(0, 4);
   const bestSellerIds = new Set(bestSellerProducts.map(p => p.id));
   const suggestedProducts = products.filter(p => !bestSellerIds.has(p.id)).slice(0, 4);
 
-  /** Flash Sale: sản phẩm đang giảm giá mạnh nhất (OriginalPrice > Price), tối đa 4. */
   const flashSaleProducts = [...products]
     .filter(p => (p.originalPrice ?? 0) > p.price)
     .sort((a, b) => (((b.originalPrice ?? 0) - b.price) / (b.originalPrice ?? 1)) - (((a.originalPrice ?? 0) - a.price) / (a.originalPrice ?? 1)))
     .slice(0, 4);
-  /** Thời gian còn lại tới 23:59:59 hôm nay (định dạng HH:MM:SS). */
   const flashSaleEnd = new Date(flashNow);
   flashSaleEnd.setHours(23, 59, 59, 999);
   const flashLeftMs = Math.max(0, flashSaleEnd.getTime() - flashNow.getTime());
@@ -1946,13 +1773,6 @@ export default function App() {
     Math.floor((flashLeftMs % 60000) / 1000),
   ].map(n => String(n).padStart(2, '0')).join(':');
 
-  /**
-   * Thẻ sản phẩm trong mục Bán chạy/Gợi ý: cùng sản phẩm đã có ở lưới chính nên phải
-   * dùng id hậu tố ('-best'/'-suggest') — nếu giữ nguyên id thì data-testid trùng nhau
-   * (Testing Library yêu cầu testid duy nhất, các test CN-06/CN-04 dùng findByTestId sẽ
-   * fail "Found multiple elements"). Chỉ testid đổi theo id; onAddToCart/onOpenDetail
-   * vẫn map về sản phẩm gốc nên thêm giỏ/mở chi tiết hoàn toàn đúng. Không sửa ProductCard.
-   */
   const renderSectionCard = (product: Product, suffix: string) => (
     <ProductCard
       key={`${product.id}${suffix}`}
@@ -1965,336 +1785,123 @@ export default function App() {
   const isStandalone = location.pathname.startsWith('/mock-payos') || location.pathname.startsWith('/payment-success');
 
   return (
-    <div className="app-container">
-      {/* Live Toast Notification Alert */}
-      {!isStandalone && toastAlert && (
-        <div className="toast-container">
-          <div className="toast-alert" data-testid={toastAlert.testId}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <Sparkles size={16} color="#d81b60" />
-              <strong style={{ fontSize: '0.875rem', color: 'var(--text-main)' }}>{toastAlert.title}</strong>
-            </div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{toastAlert.message}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Header */}
-      {!isStandalone && (
-        <Header
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          onNavigate={navigateTo}
-          onNavigatePath={(path) => {
-            navigate(path);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          activePath={location.pathname}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          unreadCount={unreadCount}
-          onToggleNotif={() => setIsNotifOpen(prev => !prev)}
-          user={user}
-          profileFullName={profileFullName}
-          isAccountDropdownOpen={isAccountDropdownOpen}
-          setIsAccountDropdownOpen={setIsAccountDropdownOpen}
-          accountDropdownRef={accountDropdownRef}
-          onLogout={handleLogout}
-          onOpenAuth={() => navigateTo('login')}
-          totalItemCount={totalItemCount}
-          onOpenCart={() => navigateTo('cart')}
-          isAdmin={isAdmin}
-        />
-      )}
-
+    <ShopLayout
+      isStandalone={isStandalone}
+      toastAlert={toastAlert}
+      searchQuery={searchQuery}
+      setSearchQuery={setSearchQuery}
+      onNavigate={navigateTo}
+      onNavigatePath={path => {
+        navigate(path);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }}
+      activePath={location.pathname}
+      theme={theme}
+      onToggleTheme={toggleTheme}
+      unreadCount={unreadCount}
+      onToggleNotif={() => setIsNotifOpen(prev => !prev)}
+      user={user}
+      profileFullName={profileFullName}
+      isAccountDropdownOpen={isAccountDropdownOpen}
+      setIsAccountDropdownOpen={setIsAccountDropdownOpen}
+      accountDropdownRef={accountDropdownRef}
+      onLogout={handleLogout}
+      onOpenAuth={() => navigateTo('login')}
+      totalItemCount={totalItemCount}
+      onOpenCart={() => navigateTo('cart')}
+      isAdmin={isAdmin}
+      isNotifOpen={isNotifOpen}
+      notifications={notifications}
+      onCloseNotif={() => setIsNotifOpen(false)}
+      onMarkNotifRead={markNotificationAsRead}
+      onMarkAllNotifRead={markAllNotificationsAsRead}
+    >
       <Routes>
-        {/* Home Route View */}
         <Route
           path="/"
           element={
-            <>
-              {/* Hero carousel — ít chữ, tự chạy */}
-              <section className="hero-carousel" data-testid="hero-carousel" aria-label="Ưu đãi nổi bật">
-                {HERO_SLIDES.map((slide, i) => (
-                  <div
-                    key={slide.title}
-                    className={`hero-slide ${i === heroSlide ? 'active' : ''}`}
-                    data-testid={`hero-slide-${i}`}
-                    aria-hidden={i !== heroSlide}
-                  >
-                    <img
-                      className="hero-slide-img"
-                      src={slide.image}
-                      alt=""
-                      aria-hidden="true"
-                      loading={i === 0 ? 'eager' : 'lazy'}
-                      onError={e => {
-                        const img = e.currentTarget;
-                        if (img.src !== HERO_FALLBACK_IMAGE) img.src = HERO_FALLBACK_IMAGE;
-                      }}
-                    />
-                    <div className="hero-text-box">
-                      <div className="hero-top-badge">
-                        <Sparkles size={14} color="var(--primary)" />
-                        <span>{slide.badge}</span>
-                      </div>
-                      <h1 className="hero-title">{slide.title}</h1>
-                      <p className="hero-subtitle">{slide.sub}</p>
-                      <button
-                        type="button"
-                        className="hero-pdd-cta"
-                        onClick={() => document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' })}
-                      >
-                        {slide.cta} →
-                      </button>
-                    </div>
-                  </div>
-                ))}
-                <div className="hero-dots" role="tablist" aria-label="Chọn slide">
-                  {HERO_SLIDES.map((slide, i) => (
-                    <button
-                      key={slide.title}
-                      type="button"
-                      role="tab"
-                      aria-selected={i === heroSlide}
-                      aria-label={`Slide ${i + 1}: ${slide.badge}`}
-                      className={`hero-dot ${i === heroSlide ? 'active' : ''}`}
-                      data-testid={`hero-dot-${i}`}
-                      onClick={() => setHeroSlide(i)}
-                    />
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="hero-nav-btn hero-prev-btn"
-                  data-testid="hero-prev-btn"
-                  aria-label="Slide trước"
-                  onClick={() => setHeroSlide(prev => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
-                >
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  className="hero-nav-btn hero-next-btn"
-                  data-testid="hero-next-btn"
-                  aria-label="Slide sau"
-                  onClick={() => setHeroSlide(prev => (prev + 1) % HERO_SLIDES.length)}
-                >
-                  ›
-                </button>
-              </section>
-
-              {/* Hàng 6 danh mục mỹ phẩm nổi bật — ảnh studio tối giản */}
-              <section className="category-icon-row" data-testid="category-icon-row" aria-label="Danh mục mỹ phẩm">
-                {COSMETIC_ICON_CATEGORIES.map(item => {
-                  const matched = categories.find(c => c.slug === item.slug);
-                  const isActive = matched ? selectedCategory === matched.id : false;
-                  return (
-                    <button
-                      key={item.slug}
-                      type="button"
-                      className={`category-icon-btn ${isActive ? 'active' : ''}`}
-                      data-testid={`category-icon-${item.slug}`}
-                      aria-pressed={isActive}
-                      onClick={() => goToCosmeticCategory(item.slug)}
-                    >
-                      <span className="category-thumb-wrap" aria-hidden="true">
-                        <img
-                          src={item.thumb}
-                          alt=""
-                          className="category-thumb-img"
-                          onError={e => {
-                            if (e.currentTarget.src !== IMAGE_PLACEHOLDER) e.currentTarget.src = IMAGE_PLACEHOLDER;
-                          }}
-                        />
-                      </span>
-                      <span>{matched?.name ?? item.label}</span>
-                    </button>
-                  );
-                })}
-              </section>
-
-              {/* Khu vực sản phẩm chính — Bố cục 2 cột: Bộ lọc cột trái + Lưới sản phẩm bên phải */}
-              <div style={{ marginBottom: 32 }}>
-                <CatalogSection
-                  categories={categories}
-                  selectedCategory={selectedCategory}
-                  onSelectCategory={setSelectedCategory}
-                  products={products}
-                  loading={loading}
-                  sortOrder={sortOrder}
-                  onSortChange={setSortOrder}
-                  pricePresets={PRICE_PRESETS}
-                  activePricePreset={activePricePreset}
-                  onApplyPricePreset={applyPricePreset}
-                  priceFromText={priceFromText}
-                  onPriceFromChange={val => { setPriceFromText(val); setActivePricePreset(null); }}
-                  priceToText={priceToText}
-                  onPriceToChange={val => { setPriceToText(val); setActivePricePreset(null); }}
-                  priceFilterError={priceFilterError}
-                  onApplyPriceFilter={() => applyPriceFilterNow()}
-                  onClearFilters={clearCatalogFilters}
-                  catalogPage={catalogPage}
-                  catalogHasNext={catalogHasNext}
-                  catalogKnownTotal={catalogKnownTotal}
-                  onPageChange={setCatalogPage}
-                  onOpenDetail={openProductDetail}
-                  onAddToCart={addToCart}
-                  onViewAll={() => {
-                    navigate('/products');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                />
-              </div>
-
-              {/* Flash Sale — 4 sản phẩm nổi bật */}
-              {selectedCategory === null && flashSaleProducts.length > 0 && (
-                <section className="flash-sale-section" data-testid="flash-sale-section" aria-label="Flash Sale">
-                  <div className="shop-strip-header">
-                    <h2>Ưu đãi trong ngày</h2>
-                    <span>
-                      Kết thúc sau&nbsp;
-                      <strong data-testid="flash-sale-countdown" style={{ color: 'var(--dafl-rose)', fontSize: '1.05rem' }}>{flashCountdown}</strong>
-                    </span>
-                  </div>
-                  <div className="products-grid">
-                    {flashSaleProducts.map(product => (
-                      <div key={product.id} data-testid={`flash-sale-item-${product.id}`}>
-                        {renderSectionCard(product, '-flash')}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Bán chạy + Gợi ý cho bạn — mỗi khung 4 sản phẩm tinh gọn */}
-              {selectedCategory === null && products.length > 0 && (
-                <>
-                  <section className="best-seller-section" data-testid="best-seller-section" aria-label="Bán chạy">
-                    <div className="shop-strip-header">
-                      <h2>Bán chạy</h2>
-                      <span>Được lựa chọn nhiều tuần này</span>
-                    </div>
-                    <div className="products-grid">
-                      {bestSellerProducts.map(product => renderSectionCard(product, '-best'))}
-                    </div>
-                  </section>
-                  {suggestedProducts.length > 0 && (
-                    <section className="suggested-section" data-testid="suggested-section" aria-label="Gợi ý cho bạn">
-                      <div className="shop-strip-header">
-                        <h2>Gợi ý cho bạn</h2>
-                        <span>Có thể phù hợp với chu trình dưỡng da của bạn</span>
-                      </div>
-                      <div className="products-grid">
-                        {suggestedProducts.map(product => renderSectionCard(product, '-suggest'))}
-                      </div>
-                    </section>
-                  )}
-                </>
-              )}
-
-              {/* Khung giới thiệu thương hiệu kiểu editorial gọn gàng, không lặp box hồng AI */}
-              <section className="home-editorial-band" aria-label="Câu chuyện DAFL">
-                <div className="home-editorial-media">
-                  <img src="/images/about-story.jpg" alt="Không gian mỹ phẩm DAFL" className="home-editorial-img" />
-                </div>
-                <div className="home-editorial-copy">
-                  <span className="home-editorial-kicker">DAFL BEAUTY &amp; CARE</span>
-                  <h2>Chăm sóc vẻ đẹp tự nhiên mỗi ngày</h2>
-                  <p>
-                    Tuyển chọn những dòng mỹ phẩm chăm sóc da, trang điểm và nước hoa được ưa chuộng với thông tin rõ ràng,
-                    tồn kho cập nhật trực tiếp và quy trình đặt hàng thuận tiện trên toàn quốc.
-                  </p>
-                  <button
-                    type="button"
-                    className="btn home-editorial-btn"
-                    onClick={() => {
-                      navigate('/about');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                  >
-                    Tìm hiểu về DAFL <ArrowRight size={16} />
-                  </button>
-                </div>
-              </section>
-            </>
+            <HomePage
+              heroSlide={heroSlide}
+              setHeroSlide={setHeroSlide}
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+              onGoToCosmeticCategory={goToCosmeticCategory}
+              products={products}
+              loading={loading}
+              sortOrder={sortOrder}
+              onSortChange={setSortOrder}
+              pricePresets={PRICE_PRESETS}
+              activePricePreset={activePricePreset}
+              onApplyPricePreset={applyPricePreset}
+              priceFromText={priceFromText}
+              onPriceFromChange={val => { setPriceFromText(val); setActivePricePreset(null); }}
+              priceToText={priceToText}
+              onPriceToChange={val => { setPriceToText(val); setActivePricePreset(null); }}
+              priceFilterError={priceFilterError}
+              onApplyPriceFilter={() => applyPriceFilterNow()}
+              onClearFilters={clearCatalogFilters}
+              catalogPage={catalogPage}
+              catalogHasNext={catalogHasNext}
+              catalogKnownTotal={catalogKnownTotal}
+              onPageChange={setCatalogPage}
+              onOpenDetail={openProductDetail}
+              onAddToCart={addToCart}
+              onViewAllProducts={() => {
+                navigate('/products');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onNavigateAbout={() => {
+                navigate('/about');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              flashSaleProducts={flashSaleProducts}
+              flashCountdown={flashCountdown}
+              bestSellerProducts={bestSellerProducts}
+              suggestedProducts={suggestedProducts}
+              renderSectionCard={renderSectionCard}
+            />
           }
         />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: PRODUCTS CATALOG (/products) — SRS §5.2 */}
-        {/* ============================================================== */}
         <Route
           path="/products"
           element={
-            <section className="products-page" data-testid="products-page">
-              <nav className="dafl-breadcrumb" aria-label="Đường dẫn">
-                <Link to="/">Trang chủ</Link>
-                <span>/</span>
-                <span aria-current="page">
-                  {selectedCategory ? (categories.find(c => c.id === selectedCategory)?.name || 'Sản phẩm') : 'Sản phẩm'}
-                </span>
-              </nav>
-
-              <div className="catalog-hero-banner">
-                <div>
-                  <span className="brand-story-badge">BỘ SƯU TẬP MỸ PHẨM</span>
-                  <h1>
-                    {selectedCategory
-                      ? (categories.find(c => c.id === selectedCategory)?.name || 'Danh mục sản phẩm')
-                      : 'Tất cả sản phẩm làm đẹp'}
-                  </h1>
-                  <p>Làn da khỏe đẹp, rạng rỡ mỗi ngày cùng sản phẩm chính hãng từ DAFL.</p>
-                </div>
-              </div>
-
-              <CategoryFilter
-                categories={categories}
-                selectedCategory={selectedCategory}
-                onSelectCategory={setSelectedCategory}
-              />
-
-              <CatalogSection
-                categories={categories}
-                selectedCategory={selectedCategory}
-                onSelectCategory={setSelectedCategory}
-                products={products}
-                loading={loading}
-                sortOrder={sortOrder}
-                onSortChange={setSortOrder}
-                pricePresets={PRICE_PRESETS}
-                activePricePreset={activePricePreset}
-                onApplyPricePreset={applyPricePreset}
-                priceFromText={priceFromText}
-                onPriceFromChange={val => { setPriceFromText(val); setActivePricePreset(null); }}
-                priceToText={priceToText}
-                onPriceToChange={val => { setPriceToText(val); setActivePricePreset(null); }}
-                priceFilterError={priceFilterError}
-                onApplyPriceFilter={() => applyPriceFilterNow()}
-                onClearFilters={clearCatalogFilters}
-                catalogPage={catalogPage}
-                catalogHasNext={catalogHasNext}
-                catalogKnownTotal={catalogKnownTotal}
-                onPageChange={setCatalogPage}
-                onOpenDetail={openProductDetail}
-                onAddToCart={addToCart}
-                showListToggle={true}
-                showStockFilter={true}
-              />
-            </section>
+            <ProductsPage
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+              products={products}
+              loading={loading}
+              sortOrder={sortOrder}
+              onSortChange={setSortOrder}
+              pricePresets={PRICE_PRESETS}
+              activePricePreset={activePricePreset}
+              onApplyPricePreset={applyPricePreset}
+              priceFromText={priceFromText}
+              onPriceFromChange={val => { setPriceFromText(val); setActivePricePreset(null); }}
+              priceToText={priceToText}
+              onPriceToChange={val => { setPriceToText(val); setActivePricePreset(null); }}
+              priceFilterError={priceFilterError}
+              onApplyPriceFilter={() => applyPriceFilterNow()}
+              onClearFilters={clearCatalogFilters}
+              catalogPage={catalogPage}
+              catalogHasNext={catalogHasNext}
+              catalogKnownTotal={catalogKnownTotal}
+              onPageChange={setCatalogPage}
+              onOpenDetail={openProductDetail}
+              onAddToCart={addToCart}
+            />
           }
         />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: PROMOTIONS (/promotions) & ABOUT (/about) */}
-        {/* ============================================================== */}
         <Route
           path="/promotions"
           element={
             <PromotionsPage
               vouchers={vouchers}
               products={products}
-              onCopyCode={(code) => {
+              onCopyCode={code => {
                 navigator.clipboard?.writeText(code);
                 showToast('Đã sao chép mã', `Mã giảm giá ${code} đã sẵn sàng sử dụng tại giỏ hàng.`, 'Promotion');
               }}
@@ -2310,448 +1917,65 @@ export default function App() {
           element={<AboutPage onExploreProducts={() => navigate('/products')} />}
         />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: ORDERS & ORDER HISTORY (/orders) — CN-08 */}
-        {/* ============================================================== */}
         <Route
           path="/orders"
           element={
             authInitialized && !user ? (
               <Navigate to="/login" replace />
             ) : (
-              <section className="orders-page">
-                <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14 }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{ padding: '8px 14px', fontSize: '0.85rem' }}
-                        onClick={() => navigateTo('home')}
-                      >
-                        <ArrowLeft size={16} /> Tiếp tục mua sắm
-                      </button>
-                      <h1 className="page-title" style={{ margin: 0 }}>
-                        <Package size={26} color="var(--primary)" /> Đơn hàng của tôi
-                      </h1>
-                    </div>
-                    <p className="page-subtitle" style={{ marginTop: 6 }}>
-                      Theo dõi đơn theo trạng thái, xem chi tiết và hủy đơn khi còn chờ xác nhận.
-                    </p>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => { fetchOrdersPage(ordersPageNum, orderStatusFilter); fetchOrderHistory(); }}
-                      disabled={ordersLoading}
-                      style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6 }}
-                    >
-                      <RefreshCw size={15} className={ordersLoading ? 'spin' : ''} />
-                      Làm mới danh sách
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => navigateTo('profile')}
-                      style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6 }}
-                    >
-                      <MapPin size={15} color="#d81b60" /> Sổ địa chỉ giao hàng
-                    </button>
-                  </div>
-                </div>
-
-                {/* Bộ lọc theo trạng thái — tab theo máy trạng thái §4/§8 của tài liệu nghiệp vụ.
-                    Số lượng mỗi tab tính từ lịch sử đơn đã tải (/api/orders/history). */}
-                <div className="order-filter-tabs" data-testid="order-status-filter" role="tablist" aria-label="Lọc đơn theo trạng thái">
-                  {[
-                    { value: '', label: 'Tất cả' },
-                    { value: 'Chờ xác nhận', label: 'Chờ xác nhận' },
-                    { value: 'Chờ thanh toán', label: 'Chờ thanh toán' },
-                    { value: 'Đã xác nhận', label: 'Đã xác nhận' },
-                    { value: 'Đang giao', label: 'Đang giao' },
-                    { value: 'Đã giao', label: 'Đã giao' },
-                    { value: 'Hoàn tất', label: 'Hoàn tất' },
-                    { value: 'Trả hàng', label: 'Trả hàng' },
-                    { value: 'Đã hủy', label: 'Đã hủy' },
-                  ].map(tab => {
-                    const tabCount = tab.value === ''
-                      ? orderHistory.length
-                      : orderHistory.filter(o => o.statusLabel === tab.value).length;
-                    return (
-                    <button
-                      key={tab.value || 'all'}
-                      type="button"
-                      role="tab"
-                      aria-selected={orderStatusFilter === tab.value}
-                      className={`order-filter-btn ${orderStatusFilter === tab.value ? 'active' : ''}`}
-                      data-testid={`order-status-tab-${tab.value || 'all'}`}
-                      onClick={() => setOrderStatusFilter(tab.value)}
-                    >
-                      {tab.label}
-                      {tabCount > 0 ? ` (${tabCount})` : ''}
-                    </button>
-                    );
-                  })}
-                </div>
-
-                {cancelSuccessCode && (
-                  <div className="cancel-success-banner" data-testid="cancel-success-msg">
-                    <CheckCircle2 size={16} color="#16a34a" /> Hủy đơn thành công
-                  </div>
-                )}
-
-                {/* Orders List */}
-                {ordersLoading && ordersList.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-muted)' }}>
-                    <RefreshCw size={36} className="spin" style={{ margin: '0 auto 12px', color: 'var(--primary)' }} />
-                    <p>Đang tải danh sách đơn hàng từ máy chủ...</p>
-                  </div>
-                ) : ordersList.length === 0 ? (
-                  <div className="empty-state-card" data-testid="orders-empty-state">
-                    <Package size={56} style={{ margin: '0 auto 14px', opacity: 0.3, color: 'var(--text-muted)' }} />
-                    <h3 style={{ fontSize: '1.2rem', marginBottom: 8 }}>Bạn chưa có đơn hàng nào</h3>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: 20 }}>
-                      Khám phá deal mỹ phẩm nổi bật trên DAFL!
-                    </p>
-                    <button type="button" className="btn btn-primary" onClick={() => navigateTo('home')}>
-                      <ShoppingBag size={16} /> Mua sắm ngay
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <div className="orders-list-container" data-testid="orders-list">
-                      {ordersList.map(order => {
-                        const label = orderStatusLabelOf(order);
-                        const displayCode = order.orderDisplayCode || `#${order.orderCode}`;
-                        return (
-                          <div key={order.id} className="order-card order-card-compact" data-testid={`order-item-${displayCode}`}>
-                            <div className="order-card-summary-row">
-                              <div className="order-summary-left">
-                                <span className="order-code-text">
-                                  {displayCode}
-                                </span>
-                                <span className="order-date-text">
-                                  {new Date(order.createdAt).toLocaleDateString('vi-VN')}
-                                </span>
-                                <span className={`order-status-badge ${order.status.toLowerCase()}`}>
-                                  {label}
-                                </span>
-                              </div>
-
-                              <div className="order-summary-right">
-                                <strong className="order-total-amount">{formatPrice(order.totalAmount)}</strong>
-                                <div className="order-summary-actions">
-                                  {label === 'Chờ thanh toán' && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-primary order-action-btn"
-                                      onClick={() => navigate(`/payment/${order.orderCode}`)}
-                                    >
-                                      <CreditCard size={14} /> Thanh toán ngay
-                                    </button>
-                                  )}
-                                  {(order.status === 'Paid' || order.status === 'Delivered' || order.status === 'Completed' || order.status === 'Cancelled') && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-secondary order-action-btn"
-                                      onClick={() => handleReorder(order)}
-                                    >
-                                      <RotateCcw size={13} /> Mua lại
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="order-detail-pill-btn"
-                                    onClick={() => openOrderDetail(order)}
-                                    data-testid={`order-detail-btn-${displayCode}`}
-                                  >
-                                    Xem chi tiết →
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="order-thumbs-strip">
-                              {order.items && order.items.slice(0, 5).map(item => (
-                                <div
-                                  key={item.id}
-                                  className="order-thumb-item"
-                                  title={`${item.productName} (x${item.quantity})`}
-                                  onClick={() => openOrderDetail(order)}
-                                >
-                                  <img
-                                    src={enhanceImageUrl(item.productImageUrl)}
-                                    alt={item.productName}
-                                    className="order-thumb-img"
-                                    onError={e => {
-                                      if (e.currentTarget.src !== IMAGE_PLACEHOLDER) e.currentTarget.src = IMAGE_PLACEHOLDER;
-                                    }}
-                                  />
-                                  {item.quantity > 1 && (
-                                    <span className="order-thumb-qty">x{item.quantity}</span>
-                                  )}
-                                </div>
-                              ))}
-                              {order.items && order.items.length > 5 && (
-                                <span className="order-thumbs-more">
-                                  +{order.items.length - 5}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Phân trang đơn hàng */}
-                    <nav className="catalog-pagination" data-testid="orders-pagination" aria-label="Phân trang đơn hàng">
-                      <button
-                        type="button"
-                        className="btn btn-secondary pagination-btn"
-                        disabled={ordersPageNum <= 1}
-                        onClick={() => setOrdersPageNum(p => Math.max(1, p - 1))}
-                        data-testid="orders-prev-btn"
-                      >
-                        ← Trang trước
-                      </button>
-                      <span className="pagination-current">Trang {ordersPageNum}</span>
-                      <button
-                        type="button"
-                        className="btn btn-secondary pagination-btn"
-                        disabled={!ordersHasNext}
-                        onClick={() => setOrdersPageNum(p => p + 1)}
-                        data-testid="orders-next-btn"
-                      >
-                        Trang sau →
-                      </button>
-                    </nav>
-                  </>
-                )}
-
-                {/* Chi tiết đơn hàng (CN-08.2) */}
-                {selectedOrder && (
-                  <div className="order-detail-card" data-testid="order-detail-view">
-                    <div className="order-detail-header">
-                      <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
-                        Chi tiết đơn {selectedOrder.orderDisplayCode || `#${selectedOrder.orderCode}`}
-                      </h3>
-                      <span className={`order-status-badge ${selectedOrder.status.toLowerCase()}`} data-testid="order-detail-status">
-                        {orderStatusLabelOf(selectedOrder)}
-                      </span>
-                    </div>
-
-                    <div
-                      data-testid="order-shipping-info"
-                      style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 14px', background: 'var(--bg-subtle)', borderRadius: 8, marginBottom: 14, fontSize: '0.85rem' }}
-                    >
-                      <MapPin size={16} color="var(--primary)" style={{ flexShrink: 0, marginTop: 2 }} />
-                      <div>
-                        <strong>{selectedOrder.customerName}</strong> ({selectedOrder.customerPhone}) —{' '}
-                        <span style={{ color: 'var(--text-muted)' }}>
-                          {selectedOrder.shippingAddress ||
-                            [selectedOrder.shipDetailAddress, selectedOrder.shipWardName, selectedOrder.shipDistrictName, selectedOrder.shipProvinceName]
-                              .filter(Boolean)
-                              .join(', ')}
-                        </span>
-                        {selectedOrder.shipNote && (
-                          <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>
-                            Ghi chú giao hàng: {selectedOrder.shipNote}
-                          </div>
-                        )}
-                        <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>
-                          Phương thức thanh toán: {selectedOrder.paymentMethod === 'PayOS' ? 'PayOS (thanh toán trực tuyến)' : 'Thanh toán khi nhận hàng (COD)'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="order-items-list">
-                      {selectedOrder.items && selectedOrder.items.map(item => (
-                        <div key={item.id} className="order-item-row">
-                          <img
-                            src={item.productImageUrl || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80'}
-                            alt={item.productName}
-                            className="order-item-img"
-                          />
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: 4 }}>{item.productName}</div>
-                            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                              Số lượng: x{item.quantity} • Đơn giá: {formatPrice(item.unitPrice)}
-                            </div>
-                          </div>
-                          <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>
-                            {formatPrice(item.unitPrice * item.quantity)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="order-detail-totals">
-                      <div><span>Tạm tính:</span><span>{formatPrice(selectedOrder.subTotal)}</span></div>
-                      {(selectedOrder.shippingFee ?? 0) > 0 && (
-                        <div><span>Phí vận chuyển:</span><span>{formatPrice(selectedOrder.shippingFee || 0)}</span></div>
-                      )}
-                      {(selectedOrder.shippingFee ?? 0) === 0 && (
-                        <div><span>Phí vận chuyển:</span><span>Miễn phí</span></div>
-                      )}
-                      {selectedOrder.discountAmount > 0 && (
-                        <div><span>Giảm giá{selectedOrder.voucherCode ? ` (${selectedOrder.voucherCode})` : ''}:</span><span>-{formatPrice(selectedOrder.discountAmount)}</span></div>
-                      )}
-                      <div className="order-detail-grand-total"><span>Tổng cộng:</span><span>{formatPrice(selectedOrder.totalAmount)}</span></div>
-                    </div>
-
-                    {/* Stepper vòng đời đơn (§4/§8) + lịch sử trạng thái chi tiết */}
-                    <div className="order-timeline-box" data-testid="order-timeline">
-                      <div className="order-stepper" aria-label="Tiến trình đơn hàng">
-                        {ORDER_FLOW_STEPS.map((step, i) => {
-                          const currentIdx = ORDER_STEP_INDEX[selectedOrder.status] ?? 0;
-                          const cancelled = selectedOrder.status === 'Cancelled';
-                          const done = !cancelled && i <= currentIdx;
-                          const isCurrent = !cancelled && i === currentIdx;
-                          return (
-                            <div key={step} className={`order-step ${done ? 'done' : ''} ${isCurrent ? 'current' : ''}`}>
-                              <span className="order-step-dot">{done ? <Check size={11} /> : i + 1}</span>
-                              <span className="order-step-label">{step}</span>
-                              {i < ORDER_FLOW_STEPS.length - 1 && <span className="order-step-line" />}
-                            </div>
-                          );
-                        })}
-                      </div>
-                      {selectedOrder.status === 'Cancelled' && (
-                        <div style={{ fontSize: '0.8rem', color: '#ef4444', marginTop: 8 }}>Đơn đã hủy — không đi tiếp các bước sau.</div>
-                      )}
-                      {selectedOrder.statusHistories && selectedOrder.statusHistories.length > 0 && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 10 }}>
-                          {selectedOrder.statusHistories.map((h, i) => (
-                            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem' }}>
-                              <CheckCircle2 size={12} color="#10b981" />
-                              <span>{new Date(h.timestamp).toLocaleString('vi-VN')}</span>
-                              <span style={{ fontWeight: 600 }}>{h.note || 'Cập nhật trạng thái'}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {orderStatusLabelOf(selectedOrder) === 'Đã hủy' && selectedOrder.cancelReason && (
-                      <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: 10 }}>
-                        Lý do hủy: <strong style={{ color: 'var(--text-main)' }}>{selectedOrder.cancelReason}</strong>
-                      </p>
-                    )}
-
-                    <div className="order-detail-actions">
-                      {orderStatusLabelOf(selectedOrder) === 'Chờ xác nhận' ? (
-                        <button
-                          type="button"
-                          className="btn btn-danger-outline"
-                          onClick={() => {
-                            setCancelTarget(selectedOrder);
-                            setCancelReasonChoice('Đổi ý, không muốn mua nữa');
-                            setCancelReasonText('');
-                            setCancelError(null);
-                          }}
-                          data-testid="cancel-order-btn"
-                        >
-                          Hủy đơn hàng
-                        </button>
-                      ) : (orderStatusLabelOf(selectedOrder) === 'Đang chuẩn bị' || orderStatusLabelOf(selectedOrder) === 'Đang giao') ? (
-                        <p className="order-support-note" data-testid="order-support-note">
-                          Đơn hàng đang được xử lý/vận chuyển nên không thể hủy trực tuyến. Vui lòng liên hệ hỗ trợ
-                        </p>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => setSelectedOrder(null)}
-                      >
-                        Đóng chi tiết
-                      </button>
-                    </div>
-                    {orderDetailLoading && (
-                      <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 8 }}>Đang tải chi tiết mới nhất…</p>
-                    )}
-                  </div>
-                )}
-
-                {/* Hộp xác nhận hủy đơn (CN-08.3) */}
-                {cancelTarget && (
-                  <div className="modal-overlay" onClick={() => !cancelBusy && setCancelTarget(null)}>
-                    <div className="modal-content cancel-dialog" onClick={e => e.stopPropagation()} data-testid="cancel-order-dialog">
-                      <div className="modal-header">
-                        <h2 className="modal-title" style={{ margin: 0 }}>
-                          Hủy đơn {cancelTarget.orderDisplayCode || `#${cancelTarget.orderCode}`}?
-                        </h2>
-                        <button className="close-btn" onClick={() => setCancelTarget(null)} disabled={cancelBusy} title="Đóng">
-                          <X size={20} />
-                        </button>
-                      </div>
-                      <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.55, marginBottom: 14 }}>
-                        Đơn hàng sẽ bị hủy và số lượng sản phẩm được hoàn về kho. Thao tác này không thể hoàn tác.
-                      </p>
-                      <div className="form-group">
-                        <label className="form-label" htmlFor="cancel-reason-select">Lý do hủy đơn</label>
-                        <select
-                          id="cancel-reason-select"
-                          className="form-input"
-                          value={cancelReasonChoice}
-                          onChange={e => setCancelReasonChoice(e.target.value)}
-                          data-testid="cancel-reason-select"
-                        >
-                          <option value="Đổi ý, không muốn mua nữa">Đổi ý, không muốn mua nữa</option>
-                          <option value="Đặt nhầm sản phẩm">Đặt nhầm sản phẩm</option>
-                          <option value="Tìm được giá tốt hơn">Tìm được giá tốt hơn</option>
-                          <option value="Thời gian giao hàng quá lâu">Thời gian giao hàng quá lâu</option>
-                          <option value="Khác">Khác</option>
-                        </select>
-                      </div>
-                      {cancelReasonChoice === 'Khác' && (
-                        <div className="form-group">
-                          <label className="form-label" htmlFor="cancel-reason-input">Nhập lý do của bạn</label>
-                          <input
-                            id="cancel-reason-input"
-                            className="form-input"
-                            value={cancelReasonText}
-                            onChange={e => setCancelReasonText(e.target.value)}
-                            placeholder="Ví dụ: Tôi muốn đổi sang sản phẩm khác"
-                            data-testid="cancel-reason-input"
-                          />
-                        </div>
-                      )}
-                      {cancelError && (
-                        <div style={{ color: '#d81b60', fontSize: '0.85rem', marginBottom: 12 }}>{cancelError}</div>
-                      )}
-                      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          onClick={() => setCancelTarget(null)}
-                          disabled={cancelBusy}
-                          data-testid="cancel-cancel-btn"
-                        >
-                          Không hủy nữa
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={handleCancelOrder}
-                          disabled={cancelBusy}
-                          data-testid="cancel-confirm-btn"
-                        >
-                          {cancelBusy ? 'Đang hủy đơn...' : 'Xác nhận hủy đơn'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </section>
+              <OrdersPage
+                orderHistory={orderHistory}
+                ordersList={ordersList}
+                ordersLoading={ordersLoading}
+                ordersPageNum={ordersPageNum}
+                setOrdersPageNum={setOrdersPageNum}
+                ordersHasNext={ordersHasNext}
+                orderStatusFilter={orderStatusFilter}
+                setOrderStatusFilter={setOrderStatusFilter}
+                selectedOrder={selectedOrder}
+                setSelectedOrder={setSelectedOrder}
+                orderDetailLoading={orderDetailLoading}
+                cancelSuccessCode={cancelSuccessCode}
+                confirmReceivedBusy={confirmReceivedBusy}
+                cancelTarget={cancelTarget}
+                setCancelTarget={setCancelTarget}
+                cancelReasonChoice={cancelReasonChoice}
+                setCancelReasonChoice={setCancelReasonChoice}
+                cancelReasonText={cancelReasonText}
+                setCancelReasonText={setCancelReasonText}
+                cancelBusy={cancelBusy}
+                cancelError={cancelError}
+                setCancelError={setCancelError}
+                returnTarget={returnTarget}
+                setReturnTarget={setReturnTarget}
+                returnProductId={returnProductId}
+                setReturnProductId={setReturnProductId}
+                returnQty={returnQty}
+                setReturnQty={setReturnQty}
+                returnReason={returnReason}
+                setReturnReason={setReturnReason}
+                returnNote={returnNote}
+                setReturnNote={setReturnNote}
+                returnBusy={returnBusy}
+                returnError={returnError}
+                setReturnError={setReturnError}
+                onNavigateHome={() => navigateTo('home')}
+                onNavigateProfile={() => navigateTo('profile')}
+                onNavigatePayment={orderCode => navigate(`/payment/${orderCode}`)}
+                onRefresh={() => {
+                  fetchOrdersPage(ordersPageNum, orderStatusFilter);
+                  fetchOrderHistory();
+                }}
+                onOpenOrderDetail={openOrderDetail}
+                onReorder={handleReorder}
+                onCancelOrder={handleCancelOrder}
+                onConfirmReceived={handleConfirmReceived}
+                onCreateReturnRequest={handleCreateReturnRequest}
+              />
             )
           }
         />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: MEMBERSHIP (/membership) — đợt 13, mục 2 */}
-        {/* ============================================================== */}
         <Route
           path="/membership"
           element={
@@ -2763,840 +1987,88 @@ export default function App() {
           }
         />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: PROFILE (/profile) — CN-03 */}
-        {/* ============================================================== */}
         <Route
           path="/profile"
           element={
             authInitialized && !user ? (
               <Navigate to="/login" replace />
             ) : (
-              <section className="profile-page">
-                <nav className="dafl-breadcrumb" aria-label="Đường dẫn">
-                  <Link to="/">Trang chủ</Link>
-                  <span>/</span>
-                  <span aria-current="page">Tài khoản của tôi</span>
-                </nav>
-                <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                        onClick={() => navigateTo('home')}
-                      >
-                        <ArrowLeft size={16} /> Trang chủ
-                      </button>
-                      <h1 className="page-title" style={{ margin: 0 }}>
-                        <UserIcon size={26} color="var(--primary)" /> Tài khoản của tôi
-                      </h1>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="profile-shell">
-                  <aside className="profile-sidebar" aria-label="Menu tài khoản">
-                    <div className="profile-sidebar-title">Tài khoản của tôi</div>
-                    <div className="profile-nav-list">
-                      <button
-                        type="button"
-                        className={`profile-nav-item ${profileSection === 'info' ? 'active' : ''}`}
-                        onClick={() => {
-                          setProfileSection('info');
-                          document.getElementById('profile-info-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }}
-                      >
-                        <UserIcon size={16} /> Hồ sơ cá nhân
-                      </button>
-                      <button
-                        type="button"
-                        className={`profile-nav-item ${profileSection === 'addresses' ? 'active' : ''}`}
-                        onClick={() => {
-                          setProfileSection('addresses');
-                          document.getElementById('profile-addresses-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }}
-                      >
-                        <MapPin size={16} /> Địa chỉ giao hàng
-                      </button>
-                      <button
-                        type="button"
-                        className="profile-nav-item"
-                        onClick={() => navigateTo('membership')}
-                      >
-                        <Award size={16} /> Điểm thưởng hội viên
-                      </button>
-                      {user && user.hasPassword !== false && (
-                        <button
-                          type="button"
-                          className={`profile-nav-item ${profileSection === 'password' ? 'active' : ''}`}
-                          onClick={() => {
-                            setProfileSection('password');
-                            document.getElementById('profile-password-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                          }}
-                        >
-                          <Key size={16} /> Đổi mật khẩu
-                        </button>
-                      )}
-                      {user && (
-                        <button
-                          type="button"
-                          className="profile-nav-item danger"
-                          onClick={handleLogout}
-                        >
-                          <LogOut size={16} /> Đăng xuất
-                        </button>
-                      )}
-                    </div>
-                  </aside>
-
-                <div className="profile-card" id="profile-info-section">
-                  {/* User Avatar & Session Info */}
-                  <div className="profile-avatar-banner">
-                    <div className="profile-avatar-circle">
-                      {(profileFullName || user?.fullName || 'U').charAt(0).toUpperCase()}
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
-                          {profileFullName || user?.fullName || 'Thông tin tài khoản'}
-                        </h3>
-                        <span className="brand-badge" style={{ fontSize: '0.75rem' }}>
-                          {user?.role || 'Khách hàng'}
-                        </span>
-                      </div>
-                      <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '4px 0 0' }}>
-                        {profileEmail || user?.email || 'Chưa liên kết email'} • Hồ sơ, mật khẩu &amp; sổ địa chỉ
-                      </p>
-                    </div>
-
-                    {user && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{ color: '#dc2626', borderColor: 'rgba(220, 38, 38, 0.25)', fontSize: '0.8rem', padding: '6px 12px' }}
-                        onClick={handleLogout}
-                      >
-                        <LogOut size={14} /> Đăng xuất
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Form hồ sơ (CN-03.1) */}
-                  <form onSubmit={handleSaveProfile} noValidate data-testid="profile-form">
-                    <h3 className="profile-section-title">Thông tin cá nhân</h3>
-                    <div className="address-form-grid">
-                      <div className="form-group">
-                        <label className="form-label" htmlFor="profile-name">Họ và tên</label>
-                        <input
-                          id="profile-name"
-                          className="form-input"
-                          data-testid="profile-name-input"
-                          value={profileFullName}
-                          onChange={e => {
-                            setProfileFullName(e.target.value);
-                            setProfileNameError(null);
-                            setProfileSuccess(false);
-                          }}
-                          placeholder="Nguyễn Văn A"
-                          style={profileNameError ? { borderColor: '#d81b60' } : {}}
-                        />
-                        {profileNameError && (
-                          <div data-testid="profile-name-error" style={{ color: '#d81b60', fontSize: '0.8rem', marginTop: 6 }}>
-                            {profileNameError}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="form-group">
-                        <label className="form-label" htmlFor="profile-phone">Số điện thoại</label>
-                        <input
-                          id="profile-phone"
-                          className="form-input"
-                          data-testid="profile-phone-input"
-                          value={profilePhone}
-                          onChange={e => {
-                            setProfilePhone(e.target.value);
-                            setProfilePhoneError(null);
-                            setProfileSuccess(false);
-                          }}
-                          placeholder="0987654321"
-                          style={profilePhoneError ? { borderColor: '#d81b60' } : {}}
-                        />
-                        {profilePhoneError && (
-                          <div data-testid="profile-phone-error" style={{ color: '#d81b60', fontSize: '0.8rem', marginTop: 6 }}>
-                            {profilePhoneError}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="profile-email">Email đăng nhập (không thể thay đổi)</label>
-                      <input
-                        id="profile-email"
-                        className="form-input"
-                        type="email"
-                        data-testid="profile-email-input"
-                        value={profileEmail}
-                        disabled
-                        readOnly
-                      />
-                    </div>
-
-                    {profileSuccess && (
-                      <div
-                        data-testid="profile-success-msg"
-                        style={{ background: 'rgba(22, 163, 74, 0.1)', border: '1px solid #16a34a', borderRadius: 8, padding: '10px 14px', fontSize: '0.87rem', marginTop: 6 }}
-                      >
-                        Cập nhật thành công
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border-subtle)' }}>
-                      <button
-                        type="submit"
-                        className="btn btn-primary"
-                        style={{ padding: '12px 28px', display: 'flex', alignItems: 'center', gap: 8 }}
-                        disabled={savingProfile}
-                        data-testid="profile-save-btn"
-                      >
-                        <Check size={16} /> {savingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
-                      </button>
-                    </div>
-                  </form>
-
-                  {/* Đổi mật khẩu (CN-03.2) — chỉ khi tài khoản có mật khẩu */}
-                  {user && user.hasPassword !== false && (
-                    <form
-                      id="profile-password-section"
-                      onSubmit={handleChangePassword}
-                      noValidate
-                      data-testid="change-password-form"
-                      style={{ marginTop: 26, paddingTop: 22, borderTop: '1px solid var(--border-subtle)' }}
-                    >
-                      <h3 className="profile-section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <ShieldCheck size={17} color="var(--primary)" /> Đổi mật khẩu
-                      </h3>
-                      <div className="form-group">
-                        <label className="form-label" htmlFor="cp-current">Mật khẩu hiện tại</label>
-                        <input
-                          id="cp-current"
-                          className="form-input"
-                          type="password"
-                          data-testid="change-password-current-input"
-                          value={cpCurrent}
-                          onChange={e => {
-                            setCpCurrent(e.target.value);
-                            setCpErrors(prev => ({ ...prev, current: undefined }));
-                            setCpSuccess(false);
-                          }}
-                          style={cpErrors.current ? { borderColor: '#d81b60' } : {}}
-                        />
-                        {cpErrors.current && (
-                          <div data-testid="change-password-current-error" style={{ color: '#d81b60', fontSize: '0.8rem', marginTop: 6 }}>
-                            {cpErrors.current}
-                          </div>
-                        )}
-                      </div>
-                      <div className="address-form-grid">
-                        <div className="form-group">
-                          <label className="form-label" htmlFor="cp-new">Mật khẩu mới</label>
-                          <input
-                            id="cp-new"
-                            className="form-input"
-                            type="password"
-                            data-testid="change-password-new-input"
-                            value={cpNew}
-                            onChange={e => {
-                              setCpNew(e.target.value);
-                              setCpErrors(prev => ({ ...prev, next: undefined }));
-                              setCpSuccess(false);
-                            }}
-                            placeholder="Tối thiểu 8 ký tự, gồm chữ hoa & ký tự đặc biệt"
-                            style={cpErrors.next ? { borderColor: '#d81b60' } : {}}
-                          />
-                          <PasswordRuleList password={cpNew} testIdPrefix="change-password" />
-                          {cpErrors.next && (
-                            <div data-testid="change-password-new-error" style={{ color: '#d81b60', fontSize: '0.8rem', marginTop: 6 }}>
-                              {cpErrors.next}
-                            </div>
-                          )}
-                        </div>
-                        <div className="form-group">
-                          <label className="form-label" htmlFor="cp-confirm">Nhập lại mật khẩu mới</label>
-                          <input
-                            id="cp-confirm"
-                            className="form-input"
-                            type="password"
-                            data-testid="change-password-confirm-input"
-                            value={cpConfirm}
-                            onChange={e => {
-                              setCpConfirm(e.target.value);
-                              setCpErrors(prev => ({ ...prev, confirm: undefined }));
-                              setCpSuccess(false);
-                            }}
-                            placeholder="Nhập lại mật khẩu mới để xác nhận"
-                            style={cpErrors.confirm ? { borderColor: '#d81b60' } : {}}
-                          />
-                          {cpErrors.confirm && (
-                            <div data-testid="change-password-confirm-error" style={{ color: '#d81b60', fontSize: '0.8rem', marginTop: 6 }}>
-                              {cpErrors.confirm}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      {cpSuccess && (
-                        <div
-                          data-testid="change-password-success"
-                          style={{ background: 'rgba(22, 163, 74, 0.1)', border: '1px solid #16a34a', borderRadius: 8, padding: '10px 14px', fontSize: '0.87rem', marginTop: 6 }}
-                        >
-                          Đổi mật khẩu thành công
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-                        <button
-                          type="submit"
-                          className="btn btn-primary"
-                          style={{ padding: '11px 24px', display: 'flex', alignItems: 'center', gap: 8 }}
-                          disabled={cpBusy}
-                          data-testid="change-password-submit-btn"
-                        >
-                          <Check size={16} /> {cpBusy ? 'Đang đổi mật khẩu...' : 'Đổi mật khẩu'}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {/* Đặt mật khẩu — chỉ hiện khi tài khoản chưa có mật khẩu */}
-                  {user && !setPasswordDone && (user.hasPassword === false || (user.hasPassword === undefined && !!user.authProvider)) && (
-                    <form
-                      onSubmit={handleSetPassword}
-                      noValidate
-                      data-testid="set-password-form"
-                      style={{ marginTop: 26, paddingTop: 22, borderTop: '1px solid var(--border-subtle)' }}
-                    >
-                      <h3 className="profile-section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <ShieldCheck size={17} color="var(--primary)" /> Đặt mật khẩu
-                      </h3>
-                      <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 16px', lineHeight: 1.5 }}>
-                        Tài khoản của bạn được tạo bằng {user.authProvider || 'mạng xã hội'} và chưa có mật khẩu.
-                        Đặt mật khẩu để có thể đăng nhập bằng cả hai cách.
-                      </p>
-                      <div className="address-form-grid">
-                        <div className="form-group">
-                          <label className="form-label">Mật khẩu mới</label>
-                          <input
-                            className="form-input"
-                            type="password"
-                            data-testid="set-password-input"
-                            value={setPasswordValue}
-                            onChange={e => {
-                              setSetPasswordValue(e.target.value);
-                              if (setPasswordError) setSetPasswordError(null);
-                            }}
-                            placeholder="Tối thiểu 8 ký tự, gồm chữ hoa & ký tự đặc biệt"
-                          />
-                          <PasswordRuleList password={setPasswordValue} testIdPrefix="set-password" />
-                        </div>
-                        <div className="form-group">
-                          <label className="form-label">Nhập lại mật khẩu</label>
-                          <input
-                            className="form-input"
-                            type="password"
-                            data-testid="set-password-confirm-input"
-                            value={setPasswordConfirm}
-                            onChange={e => {
-                              setSetPasswordConfirm(e.target.value);
-                              if (setPasswordError) setSetPasswordError(null);
-                            }}
-                            placeholder="Nhập lại mật khẩu để xác nhận"
-                          />
-                        </div>
-                      </div>
-                      {setPasswordError && (
-                        <div data-testid="set-password-error" style={{ color: '#d81b60', fontSize: '0.82rem', marginTop: 8 }}>
-                          {setPasswordError}
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-                        <button
-                          type="submit"
-                          className="btn btn-primary"
-                          style={{ padding: '11px 24px', display: 'flex', alignItems: 'center', gap: 8 }}
-                          disabled={settingPassword}
-                          data-testid="set-password-submit-btn"
-                        >
-                          <Check size={16} /> {settingPassword ? 'Đang đặt mật khẩu...' : 'Đặt mật khẩu'}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                  {user && setPasswordDone && (
-                    <div
-                      data-testid="set-password-success"
-                      style={{ marginTop: 26, padding: '12px 14px', border: '1px solid #10b981', background: 'rgba(16, 185, 129, 0.1)', borderRadius: 10, fontSize: '0.87rem' }}
-                    >
-                      Đã đặt mật khẩu thành công — từ nay bạn đăng nhập được bằng email + mật khẩu hoặc {user.authProvider || 'mạng xã hội'}.
-                    </div>
-                  )}
-
-                  {/* Sổ địa chỉ (CN-03.3) */}
-                  {user && (
-                    <div id="profile-addresses-section" style={{ marginTop: 26, paddingTop: 22, borderTop: '1px solid var(--border-subtle)' }}>
-                      <AddressBook />
-                    </div>
-                  )}
-                </div>
-                </div>
-              </section>
+              <ProfilePage
+                user={user}
+                profileSection={profileSection}
+                setProfileSection={setProfileSection}
+                profileFullName={profileFullName}
+                setProfileFullName={setProfileFullName}
+                profilePhone={profilePhone}
+                setProfilePhone={setProfilePhone}
+                profileEmail={profileEmail}
+                profileNameError={profileNameError}
+                setProfileNameError={setProfileNameError}
+                profilePhoneError={profilePhoneError}
+                setProfilePhoneError={setProfilePhoneError}
+                profileSuccess={profileSuccess}
+                setProfileSuccess={setProfileSuccess}
+                savingProfile={savingProfile}
+                onSaveProfile={handleSaveProfile}
+                cpCurrent={cpCurrent}
+                setCpCurrent={setCpCurrent}
+                cpNew={cpNew}
+                setCpNew={setCpNew}
+                cpConfirm={cpConfirm}
+                setCpConfirm={setCpConfirm}
+                cpErrors={cpErrors}
+                setCpErrors={setCpErrors}
+                cpSuccess={cpSuccess}
+                setCpSuccess={setCpSuccess}
+                cpBusy={cpBusy}
+                onChangePassword={handleChangePassword}
+                setPasswordValue={setPasswordValue}
+                setSetPasswordValue={setSetPasswordValue}
+                setPasswordConfirm={setPasswordConfirm}
+                setSetPasswordConfirm={setSetPasswordConfirm}
+                setPasswordError={setPasswordError}
+                setSetPasswordError={setSetPasswordError}
+                setPasswordDone={setPasswordDone}
+                settingPassword={settingPassword}
+                onSetPassword={handleSetPassword}
+                onNavigateHome={() => navigateTo('home')}
+                onNavigateMembership={() => navigateTo('membership')}
+                onLogout={handleLogout}
+              />
             )
           }
         />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: PRODUCT DETAIL (/product/:id) — CN-05 */}
-        {/* ============================================================== */}
         <Route
           path="/product/:id"
           element={
-            <section className="product-detail-page" data-testid="product-detail-page">
-              <nav className="dafl-breadcrumb" aria-label="Đường dẫn">
-                <Link to="/">Trang chủ</Link>
-                <span>/</span>
-                <Link to="/products">Sản phẩm</Link>
-                {selectedProduct && (
-                  <>
-                    <span>/</span>
-                    <span aria-current="page">{selectedProduct.name}</span>
-                  </>
-                )}
-              </nav>
-              <div className="product-detail-page-card">
-                <div className="page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '6px 14px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6 }}
-                    onClick={() => navigateTo('home')}
-                    data-testid="product-detail-back-btn"
-                  >
-                    <ArrowLeft size={16} /> Tiếp tục mua sắm
-                  </button>
-                  {selectedProduct && (
-                    <span className="product-category-badge" style={{ position: 'static' }}>
-                      {selectedProduct.categoryName}
-                    </span>
-                  )}
-                </div>
-
-                {productDetailLoading ? (
-                  <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-muted)' }}>
-                    <RefreshCw size={32} className="spin" style={{ margin: '0 auto 12px', color: 'var(--primary)' }} />
-                    <p>Đang tải thông tin chi tiết sản phẩm...</p>
-                  </div>
-                ) : productNotFound || !selectedProduct ? (
-                  <div style={{ textAlign: 'center', padding: '60px 0' }} data-testid="product-not-found-page">
-                    <Package size={48} style={{ margin: '0 auto 12px', opacity: 0.3 }} />
-                    <h3 style={{ fontSize: '1.2rem', marginBottom: 8 }}>404 - Không tìm thấy sản phẩm</h3>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                      Sản phẩm không tồn tại hoặc đã ngừng bán.
-                    </p>
-                    <button type="button" className="btn btn-primary" onClick={() => navigateTo('home')} style={{ marginTop: 12 }}>
-                      Quay lại trang chủ
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <div className="product-detail-layout">
-                      <div>
-                        <ProductGallery
-                          images={resolveGalleryImages(selectedProduct.imageUrl, selectedProduct.images)}
-                          alt={selectedProduct.name}
-                        />
-                        <div className="product-trust-badges">
-                          <div className="product-trust-badge">
-                            <Truck size={14} color="var(--primary)" /> Miễn phí vận chuyển
-                          </div>
-                          <div className="product-trust-badge">
-                            <RotateCcw size={14} color="var(--primary)" /> Đổi trả trong 7 ngày
-                          </div>
-                          <div className="product-trust-badge">
-                            <ShieldCheck size={14} color="var(--primary)" /> Thanh toán an toàn
-                          </div>
-                        </div>
-                      </div>
-
-                      <div>
-                        <h1 style={{ fontSize: '1.75rem', fontWeight: 800, marginBottom: 8, color: 'var(--text-main)', lineHeight: 1.25 }}>{selectedProduct.name}</h1>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700, fontSize: '0.9rem' }}>
-                            <Star size={15} fill="#f5a623" color="#f5a623" />
-                            {(selectedProduct.rating ?? 5).toFixed(1)}
-                          </span>
-                          <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>
-                            ({selectedProduct.evaluations?.length ?? selectedProduct.reviewCount ?? 0} đánh giá)
-                          </span>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 16 }}>
-                          <span style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--primary)' }}>
-                            {formatPrice(selectedProduct.price)}
-                          </span>
-                          {selectedProduct.originalPrice && (
-                            <span style={{ fontSize: '1rem', color: 'var(--text-dim)', textDecoration: 'line-through' }}>
-                              {formatPrice(selectedProduct.originalPrice)}
-                            </span>
-                          )}
-                          {selectedProduct.originalPrice && selectedProduct.originalPrice > selectedProduct.price && (
-                            <span style={{ fontSize: '0.8rem', background: 'var(--dafl-blush-2)', color: 'var(--primary)', padding: '3px 10px', borderRadius: 999, fontWeight: 700 }}>
-                              -{Math.round(((selectedProduct.originalPrice - selectedProduct.price) / selectedProduct.originalPrice) * 100)}%
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="product-detail-desc" style={{ marginBottom: 16 }}>
-                          {selectedProduct.description}
-                        </div>
-
-                        <div className={`product-detail-stock-pill ${selectedProduct.availableStock > 0 ? 'in-stock' : 'out-stock'}`}>
-                          <span>●</span>
-                          <span>{selectedProduct.availableStock > 0 ? `Còn hàng (${selectedProduct.availableStock} sản phẩm)` : 'Hết hàng'}</span>
-                        </div>
-
-                        {/* Biến thể: BE hiện có một biến thể duy nhất cho mỗi sản phẩm (chính sản phẩm). */}
-                        <div style={{ marginBottom: 18 }}>
-                          <span style={{ fontSize: '0.9rem', fontWeight: 600, display: 'block', marginBottom: 8 }}>Phiên bản:</span>
-                          <button
-                            type="button"
-                            className="variant-option active"
-                            data-testid={`variant-option-${selectedProduct.id}`}
-                            disabled={selectedProduct.availableStock <= 0}
-                          >
-                            Mặc định
-                          </button>
-                        </div>
-
-                        {selectedProduct.availableStock <= 0 ? (
-                          <div
-                            data-testid="detail-out-of-stock-notice"
-                            style={{ background: 'rgba(200, 53, 94, 0.08)', border: '1px solid rgba(200, 53, 94, 0.25)', color: '#b91c1c', borderRadius: 12, padding: '10px 14px', fontSize: '0.88rem', marginBottom: 20 }}
-                          >
-                            Sản phẩm đã hết hàng — hiện không thể thêm vào giỏ hoặc mua ngay.
-                          </div>
-                        ) : (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 24 }}>
-                            <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Số lượng:</span>
-                            <div className="cart-item-actions">
-                              <button
-                                type="button"
-                                className="qty-btn"
-                                onClick={() => setDetailQuantity(q => Math.max(1, q - 1))}
-                                disabled={detailQuantity <= 1}
-                                data-testid="detail-qty-minus"
-                                title="Giảm số lượng"
-                              >
-                                <Minus size={14} />
-                              </button>
-                              <span style={{ minWidth: 28, textAlign: 'center', fontWeight: 700 }} data-testid="detail-qty-value">
-                                {detailQuantity}
-                              </span>
-                              <button
-                                type="button"
-                                className="qty-btn"
-                                onClick={() => setDetailQuantity(q => Math.min(selectedProduct.availableStock, q + 1))}
-                                disabled={detailQuantity >= selectedProduct.availableStock}
-                                data-testid="detail-qty-plus"
-                                title="Tăng số lượng"
-                              >
-                                <Plus size={14} />
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            style={{ width: '100%', padding: '13px', borderRadius: 999, border: '1px solid #F0B6C7' }}
-                            onClick={() => {
-                              addToCart(selectedProduct, detailQuantity);
-                            }}
-                            disabled={selectedProduct.availableStock <= 0}
-                            data-testid="detail-add-to-cart-btn"
-                          >
-                            <Plus size={16} /> Thêm vào giỏ hàng
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            style={{ width: '100%', padding: '13px', borderRadius: 999 }}
-                            onClick={() => {
-                              handleBuyNow(selectedProduct, detailQuantity);
-                            }}
-                            disabled={selectedProduct.availableStock <= 0}
-                            data-testid="buy-now-btn"
-                          >
-                            Mua ngay
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Tab thông tin chi tiết sản phẩm */}
-                    {(() => {
-                      const extra = getProductDetailExtra(selectedProduct);
-                      return (
-                        <div className="product-detail-expanded" style={{ marginTop: 28 }}>
-                          <div className="product-detail-tabs" role="tablist" aria-label="Thông tin sản phẩm">
-                            <button
-                              type="button"
-                              role="tab"
-                              aria-selected={detailTab === 'desc'}
-                              className={`product-detail-tab-btn ${detailTab === 'desc' ? 'active' : ''}`}
-                              onClick={() => setDetailTab('desc')}
-                            >
-                              Mô tả sản phẩm
-                            </button>
-                            <button
-                              type="button"
-                              role="tab"
-                              aria-selected={detailTab === 'ingredients'}
-                              className={`product-detail-tab-btn ${detailTab === 'ingredients' ? 'active' : ''}`}
-                              onClick={() => setDetailTab('ingredients')}
-                            >
-                              Thành phần &amp; Công dụng
-                            </button>
-                            <button
-                              type="button"
-                              role="tab"
-                              aria-selected={detailTab === 'policy'}
-                              className={`product-detail-tab-btn ${detailTab === 'policy' ? 'active' : ''}`}
-                              onClick={() => setDetailTab('policy')}
-                            >
-                              Hướng dẫn &amp; Chính sách
-                            </button>
-                            <button
-                              type="button"
-                              className="product-detail-tab-btn"
-                              onClick={() => document.getElementById('product-reviews-anchor')?.scrollIntoView({ behavior: 'smooth' })}
-                            >
-                              Đánh giá ({selectedProduct.evaluations?.length ?? selectedProduct.reviewCount ?? 0})
-                            </button>
-                          </div>
-
-                          {detailTab === 'desc' && (
-                            <div className="detail-section">
-                              <h4 className="detail-section-title">
-                                <Sparkles size={18} color="var(--primary)" /> Đặc điểm nổi bật &amp; Giới thiệu
-                              </h4>
-                              <ul style={{ paddingLeft: 20, margin: '0 0 18px', lineHeight: 1.8 }}>
-                                {extra.highlights.map((h, idx) => (
-                                  <li key={idx} style={{ color: 'var(--text-main)', fontSize: '0.92rem', marginBottom: 6 }}>
-                                    {h}
-                                  </li>
-                                ))}
-                              </ul>
-                              <div style={{ background: 'var(--bg-subtle)', padding: 18, borderRadius: 14, border: '1px solid var(--border-subtle)' }}>
-                                {extra.detailedArticle.map((para, idx) => (
-                                  <p key={idx} className="detail-article-p" style={{ marginBottom: idx === extra.detailedArticle.length - 1 ? 0 : 12 }}>
-                                    {para}
-                                  </p>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {detailTab === 'ingredients' && (
-                            <div className="detail-section">
-                              <h4 className="detail-section-title">
-                                <Layers size={18} color="var(--primary)" /> Thông số &amp; Ưu điểm nổi bật
-                              </h4>
-                              <table className="specs-table" style={{ marginBottom: 18 }}>
-                                <tbody>
-                                  {extra.specs.map((item, idx) => (
-                                    <tr key={idx}>
-                                      <td className="specs-label">{item.label}</td>
-                                      <td className="specs-value">{item.value}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                              <div className="features-grid">
-                                {extra.features.map((feat, idx) => (
-                                  <div key={idx} className="feature-box">
-                                    <div className="feature-box-title">✓ {feat.title}</div>
-                                    <div className="feature-box-desc">{feat.desc}</div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {detailTab === 'policy' && (
-                            <div className="detail-section">
-                              <h4 className="detail-section-title">
-                                <CheckCircle2 size={18} color="#10b981" /> Hướng dẫn sử dụng &amp; Chính sách đổi trả
-                              </h4>
-                              <div style={{ background: 'var(--bg-subtle)', padding: 16, borderRadius: 14, border: '1px solid var(--border-subtle)', marginBottom: 18 }}>
-                                <ol style={{ paddingLeft: 20, margin: 0, lineHeight: 1.8 }}>
-                                  {extra.usageGuide.map((g, idx) => (
-                                    <li key={idx} style={{ color: 'var(--text-main)', fontSize: '0.9rem', marginBottom: 4 }}>
-                                      {g}
-                                    </li>
-                                  ))}
-                                </ol>
-                              </div>
-                              <div className="guarantees-grid">
-                                {extra.guarantees.map((g, idx) => (
-                                  <div key={idx} className="guarantee-card">
-                                    <div>
-                                      <div className="guarantee-title">{g.title}</div>
-                                      <div className="guarantee-desc">{g.desc}</div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-
-                    {/* Đánh giá của khách hàng — HIỂN THỊ dữ liệu BE đã trả trong
-                     *  ProductDetailDto.Evaluations (Id, UserName, Rating 1-5, Comment,
-                     *  CreatedAt) + form gửi đánh giá mới (ReviewForm, đợt 15 phần 1)
-                     *  gọi POST /api/products/{id}/evaluations của BE. */}
-                    {(() => {
-                      const evals = selectedProduct.evaluations ?? [];
-                      const avg = evals.length > 0
-                        ? evals.reduce((s, e) => s + (e.rating || 0), 0) / evals.length
-                        : (selectedProduct.rating ?? 0);
-                      const total = evals.length > 0 ? evals.length : (selectedProduct.reviewCount ?? 0);
-                      const dist = [5, 4, 3, 2, 1].map(star => ({
-                        star,
-                        count: evals.filter(e => e.rating === star).length,
-                      }));
-                      const maxCount = Math.max(1, ...dist.map(d => d.count));
-                      return (
-                        <section id="product-reviews-anchor" className="detail-section" data-testid="product-reviews-section" style={{ marginTop: 28 }}>
-                          <h4 className="detail-section-title">
-                            <Star size={18} color="var(--primary)" /> Đánh giá của khách hàng
-                          </h4>
-                          {evals.length === 0 ? (
-                            <p style={{ color: 'var(--text-muted)', fontSize: '1rem', margin: 0 }}>
-                              Chưa có đánh giá nào — hãy là người đầu tiên đánh giá sản phẩm này.
-                            </p>
-                          ) : (
-                            <>
-                              <div
-                                data-testid="product-rating-summary"
-                                style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', background: 'var(--bg-subtle)', border: '1px solid var(--border-subtle)', borderRadius: 12, padding: 18, marginBottom: 16 }}
-                              >
-                                <div style={{ textAlign: 'center' }}>
-                                  <div style={{ fontSize: '2.2rem', fontWeight: 800, color: 'var(--primary)', lineHeight: 1 }}>{avg.toFixed(1)}</div>
-                                  <div style={{ display: 'flex', gap: 2, justifyContent: 'center', margin: '6px 0' }}>
-                                    {[1, 2, 3, 4, 5].map(i => (
-                                      <Star key={i} size={18} fill={i <= Math.round(avg) ? '#f5a623' : 'none'} color="#f5a623" />
-                                    ))}
-                                  </div>
-                                  <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>{total} đánh giá</div>
-                                </div>
-                                <div style={{ flex: 1, minWidth: 220 }}>
-                                  {dist.map(d => (
-                                    <div key={d.star} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, fontSize: '0.9rem' }}>
-                                      <span style={{ width: 28 }}>{d.star} ★</span>
-                                      <div style={{ flex: 1, height: 8, background: '#f0f0f0', borderRadius: 999, overflow: 'hidden' }}>
-                                        <div style={{ width: `${(d.count / maxCount) * 100}%`, height: '100%', background: '#d81b60', borderRadius: 999 }} />
-                                      </div>
-                                      <span style={{ width: 24, textAlign: 'right', color: 'var(--text-muted)' }}>{d.count}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                              <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                                {evals.map(ev => (
-                                  <li key={ev.id} data-testid="product-review-item" style={{ borderBottom: '1px solid var(--border-subtle)', padding: '12px 0' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                                      <span style={{ width: 36, height: 36, borderRadius: '50%', background: '#ffe8f0', color: '#d81b60', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, flexShrink: 0 }}>
-                                        {(ev.userName || 'K').charAt(0).toUpperCase()}
-                                      </span>
-                                      <div>
-                                        <div style={{ fontWeight: 700, fontSize: '1rem' }}>{ev.userName}</div>
-                                        <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-                                          {[1, 2, 3, 4, 5].map(i => (
-                                            <Star key={i} size={14} fill={i <= ev.rating ? '#f5a623' : 'none'} color="#f5a623" />
-                                          ))}
-                                          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginLeft: 6 }}>
-                                            {new Date(ev.createdAt).toLocaleDateString('vi-VN')}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <p style={{ margin: 0, fontSize: '1rem', lineHeight: 1.6 }}>{ev.comment}</p>
-                                  </li>
-                                ))}
-                              </ul>
-                            </>
-                          )}
-                          <ReviewForm
-                            productId={selectedProduct.id}
-                            userId={user?.id ?? null}
-                            defaultName={user?.fullName ?? ''}
-                            onSubmitted={() => {
-                              // loadProductDetailById có guard bỏ qua khi cùng productId
-                              // đã tải — reset ref để tải lại chi tiết (danh sách +
-                              // điểm trung bình mới) sau khi gửi đánh giá.
-                              lastLoadedProductIdRef.current = null;
-                              void loadProductDetailById(selectedProduct.id);
-                            }}
-                          />
-                        </section>
-                      );
-                    })()}
-
-                    {/* Sản phẩm liên quan */}
-                    {(() => {
-                      const related = products
-                        .filter(p => p.id !== selectedProduct.id && (p.categoryId === selectedProduct.categoryId || !selectedProduct.categoryId))
-                        .slice(0, 4);
-                      const fallbackRelated = related.length > 0
-                        ? related
-                        : products.filter(p => p.id !== selectedProduct.id).slice(0, 4);
-                      if (fallbackRelated.length === 0) return null;
-                      return (
-                        <section style={{ marginTop: 32, paddingTop: 24, borderTop: '1px solid var(--border-subtle)' }} aria-label="Sản phẩm liên quan">
-                          <div className="section-header-luxury">
-                            <div>
-                              <h2>Sản phẩm liên quan</h2>
-                              <p>Gợi ý cùng danh mục có thể bạn quan tâm</p>
-                            </div>
-                          </div>
-                          <div className="products-grid">
-                            {fallbackRelated.map(p => renderSectionCard(p, '-related'))}
-                          </div>
-                        </section>
-                      );
-                    })()}
-                  </>
-                )}
-              </div>
-            </section>
+            <ProductDetailPage
+              selectedProduct={selectedProduct}
+              productDetailLoading={productDetailLoading}
+              productNotFound={productNotFound}
+              detailQuantity={detailQuantity}
+              setDetailQuantity={setDetailQuantity}
+              detailTab={detailTab}
+              setDetailTab={setDetailTab}
+              products={products}
+              user={user}
+              onNavigateHome={() => navigateTo('home')}
+              onNavigateLogin={() => navigate('/login')}
+              onAddToCart={addToCart}
+              onBuyNow={handleBuyNow}
+              onReviewSubmitted={productId => {
+                lastLoadedProductIdRef.current = null;
+                void loadProductDetailById(productId);
+              }}
+              renderSectionCard={renderSectionCard}
+            />
           }
         />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: CART & CHECKOUT (/cart) */}
-        {/* ============================================================== */}
         <Route
           path="/cart"
           element={
-            <CartDrawer
-              isOpen={true}
-              isModal={false}
+            <CartPage
               onClose={() => navigateTo('home')}
               cart={cart}
               vouchers={vouchers}
@@ -3632,7 +2104,7 @@ export default function App() {
               lastOrderAddress={lastOrderAddress}
               onUpdateQuantity={updateQuantity}
               onSetQuantity={(productId, qty) => { void setCartQuantity(productId, qty); }}
-              onRemoveItem={(productId) => { void removeCartItem(productId); }}
+              onRemoveItem={productId => { void removeCartItem(productId); }}
               onApplyVoucher={handleApplyVoucher}
               onRemoveVoucher={() => { setAppliedVoucher(null); setVoucherMessage(null); }}
               onCheckout={handleCheckout}
@@ -3640,7 +2112,7 @@ export default function App() {
               onResetCheckout={() => setCheckoutResult(null)}
               onNavigateToOrders={() => { setCheckoutResult(null); navigateTo('orders'); }}
               onNavigateToHome={() => { setCheckoutResult(null); navigateTo('home'); }}
-              onCopyOrderCode={(code) => {
+              onCopyOrderCode={code => {
                 navigator.clipboard?.writeText(String(code));
                 showToast('Đã chép mã', `Mã đơn #${code}`, 'System');
               }}
@@ -3652,19 +2124,14 @@ export default function App() {
 
         <Route path="/checkout" element={<Navigate to="/cart" replace />} />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: AUTH (LOGIN / REGISTER) (/login & /register) */}
-        {/* ============================================================== */}
         <Route
           path="/login"
           element={
-            <AuthModal
-              {...commonAuthProps}
-              isOpen={true}
-              isModal={false}
+            <AuthPage
+              mode="login"
+              commonAuthProps={commonAuthProps}
               onClose={handleAuthClose}
-              authTab="login"
-              setAuthTab={(tab) => {
+              onSwitchTab={tab => {
                 setAuthTab(tab);
                 clearAuthErrors();
                 navigateTo(tab);
@@ -3672,16 +2139,15 @@ export default function App() {
             />
           }
         />
+
         <Route
           path="/register"
           element={
-            <AuthModal
-              {...commonAuthProps}
-              isOpen={true}
-              isModal={false}
+            <AuthPage
+              mode="register"
+              commonAuthProps={commonAuthProps}
               onClose={handleAuthClose}
-              authTab="register"
-              setAuthTab={(tab) => {
+              onSwitchTab={tab => {
                 setAuthTab(tab);
                 clearAuthErrors();
                 navigateTo(tab);
@@ -3690,206 +2156,32 @@ export default function App() {
           }
         />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: NOTIFICATIONS (Redirects to / and opens modal) */}
-        {/* ============================================================== */}
-        <Route
-          path="/notifications"
-          element={<Navigate to="/" replace />}
-        />
+        <Route path="/notifications" element={<Navigate to="/" replace />} />
 
-        {/* ============================================================== */}
-        {/* ROUTE VIEW: STANDALONE PAYOS PAYMENT (/payment/:orderCode) */}
-        {/* ============================================================== */}
         <Route
           path="/payment/:orderCode"
           element={
             authInitialized && !user ? (
               <Navigate to="/login" replace />
             ) : (
-              <section className="payment-page" data-testid="payment-page">
-                <div className="payment-page-card">
-                  <div className="page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ padding: '6px 14px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6 }}
-                      onClick={() => navigateTo('orders')}
-                    >
-                      <ArrowLeft size={16} /> Quay lại danh sách đơn hàng
-                    </button>
-                    <h1 className="page-title" style={{ margin: 0 }}>
-                      <CreditCard size={24} color="var(--primary)" /> Thanh toán đơn hàng PayOS
-                    </h1>
-                  </div>
-
-                  {(() => {
-                    const orderCodeNum = Number(matchedPaymentOrderCode || 0);
-                    const order = orderHistory.find(o => o.orderCode === orderCodeNum);
-                    const totalAmt = order ? order.totalAmount : 0;
-                    const checkoutUrl = order?.checkoutUrl || '';
-
-                    return (
-                      <div className="payos-embedded-card" style={{ marginTop: 0 }}>
-                        <div className="payos-summary-bar">
-                          <div>
-                            <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>Mã đơn: </span>
-                            <strong style={{ fontSize: '1.1rem' }}>{order?.orderDisplayCode || `#${orderCodeNum}`}</strong>
-                            <span style={{ margin: '0 8px', color: 'var(--border-subtle)' }}>|</span>
-                            <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>Tổng thanh toán: </span>
-                            <strong style={{ color: '#d81b60', fontSize: '1.25rem' }}>{formatPrice(totalAmt)}</strong>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                            onClick={() => {
-                              navigator.clipboard?.writeText(String(orderCodeNum));
-                              showToast('Sao chép', `Đã chép mã đơn #${orderCodeNum}`, 'System');
-                            }}
-                          >
-                            <Copy size={13} /> Copy mã đơn
-                          </button>
-                        </div>
-
-                        <PayOSGatewayView
-                          orderCode={orderCodeNum}
-                          totalAmount={totalAmt}
-                          checkoutUrl={checkoutUrl}
-                          onSimulateSuccess={() => handleSimulatePaymentForOrder(orderCodeNum, totalAmt)}
-                          onCopyOrderCode={() => {
-                            navigator.clipboard?.writeText(String(orderCodeNum));
-                            showToast('Sao chép', `Đã chép mã đơn #${orderCodeNum}`, 'System');
-                          }}
-                        />
-
-                        <div className="payos-sync-footer">
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.825rem', color: 'var(--text-muted)' }}>
-                              <RefreshCw size={14} className="spin" color="#10b981" />
-                              <span>Lắng nghe kết quả thanh toán từ VietQR / PayOS qua SignalR...</span>
-                            </div>
-                            <div style={{ display: 'flex', gap: 8 }}>
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                style={{ fontSize: '0.8rem', padding: '8px 16px' }}
-                                onClick={() => handleSimulatePaymentForOrder(orderCodeNum, totalAmt)}
-                              >
-                                Kiểm tra trạng thái
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-secondary"
-                                style={{ fontSize: '0.8rem', padding: '8px 16px' }}
-                                onClick={() => navigateTo('orders')}
-                              >
-                                Xong
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              </section>
+              <PayOSPaymentPage
+                orderCodeNum={Number(matchedPaymentOrderCode || 0)}
+                orderHistory={orderHistory}
+                onBackToOrders={() => navigateTo('orders')}
+                onCopyOrderCode={code => {
+                  navigator.clipboard?.writeText(String(code));
+                  showToast('Sao chép', `Đã chép mã đơn #${code}`, 'System');
+                }}
+                onSimulatePaymentForOrder={handleSimulatePaymentForOrder}
+              />
             )
           }
         />
 
-        {/* Standalone simulated payment and success pages */}
         <Route path="/mock-payos" element={<MockPayOSStandalonePage />} />
         <Route path="/payment-success" element={<PaymentSuccessPage />} />
-        {/* Trang 404: đường dẫn không tồn tại (không tự chuyển về trang chủ nữa) */}
-        <Route
-          path="*"
-          element={
-            <div style={{ padding: '3rem 1rem', maxWidth: 720, margin: '0 auto', textAlign: 'center' }} data-testid="not-found-page">
-              <div style={{ fontSize: '3rem', marginBottom: '0.5rem' }} aria-hidden="true">🔍</div>
-              <h1 style={{ fontSize: '1.9rem', color: '#d81b60', margin: '0 0 0.5rem' }}>Không tìm thấy trang</h1>
-              <p style={{ color: '#555', margin: '0 0 1.5rem' }}>Trang bạn vừa mở không tồn tại hoặc đã được chuyển đi nơi khác.</p>
-              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-                <button type="button" className="btn btn-primary" onClick={() => navigate('/')}>Về trang chủ</button>
-                <button type="button" className="btn btn-secondary" onClick={() => navigate(-1)}>Quay lại</button>
-              </div>
-            </div>
-          }
-        />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
-
-      {!isStandalone && <SiteFooter />}
-
-      {/* ============================================================== */}
-      {/* MODAL: NOTIFICATIONS MODAL */}
-      {/* ============================================================== */}
-      {isNotifOpen && (
-        <div className="modal-overlay" onClick={() => setIsNotifOpen(false)} data-testid="notifications-modal">
-          <div className="modal-content notif-modal" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 520 }}>
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Bell size={20} color="var(--primary)" />
-                <h2 className="modal-title">Thông báo</h2>
-                {unreadCount > 0 && (
-                  <span className="badge-count" style={{ position: 'static' }}>{unreadCount} mới</span>
-                )}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <button
-                  type="button"
-                  className="notif-mark-all-btn"
-                  onClick={markAllNotificationsAsRead}
-                  data-testid="mark-all-read-btn"
-                >
-                  Đánh dấu đã đọc tất cả
-                </button>
-                <button
-                  type="button"
-                  className="close-btn"
-                  onClick={() => setIsNotifOpen(false)}
-                  data-testid="close-notif-btn"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            <div className="notif-list" style={{ maxHeight: '60vh', overflowY: 'auto' }}>
-              {notifications.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '30px 0' }}>
-                  <Bell size={40} style={{ margin: '0 auto 8px', opacity: 0.3 }} />
-                  <p>Chưa có thông báo</p>
-                </div>
-              ) : (
-                notifications.map(n => {
-                  const NotifIcon = n.type === 'Payment' ? CreditCard : n.type === 'Order' ? Package : n.type === 'Promotion' ? Tag : Bell;
-                  return (
-                  <div
-                    key={n.id}
-                    className={`notification-item notif-compact ${!n.isRead ? 'unread' : ''}`}
-                    onClick={() => markNotificationAsRead(n.id)}
-                    style={{ cursor: 'pointer' }}
-                    data-testid={`notification-item-${n.id}`}
-                  >
-                    <span className="notif-icon">
-                      <NotifIcon size={16} />
-                    </span>
-                    <span className="notif-body">
-                      <span className="notif-title-row">
-                        <strong>{n.title}</strong>
-                        <span className="notif-time">{timeAgoVi(n.createdAt)}</span>
-                      </span>
-                      <span className="notif-message">{n.message}</span>
-                    </span>
-                    {!n.isRead && <span className="unread-dot" />}
-                  </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </ShopLayout>
   );
 }

@@ -7,7 +7,7 @@ namespace DAFL.Backend.Infrastructure.Data;
 /// COD bỏ qua Paid: Pending → Confirmed. Lối tắt cho phép: Paid → Preparing (admin xác nhận + chuẩn bị
 /// trong một bước), Confirmed → Shipping (bỏ qua bước chuẩn bị).
 /// Hủy được từ Pending / Paid / Confirmed / Preparing (khách chỉ hủy Pending-COD + Paid/Confirmed/Preparing;
-/// xem <see cref="DAFL.Backend.Features.Admin.OrderStateMachine"/>).
+/// xem <see cref="DAFL.Backend.Common.Domain.OrderStateMachine"/>).
 /// Expired là trạng thái cuối do hệ thống đặt: đơn Pending + PayOS chưa thanh toán, quá 15 phút giữ chỗ
 /// thì <see cref="DAFL.Backend.Features.Orders.ReservationCleanupWorker"/> chuyển sang Expired.
 /// Cancelled / Expired / Completed là trạng thái cuối — không chuyển đi đâu nữa.</summary>
@@ -336,9 +336,13 @@ public class Evaluation
     public Product? Product { get; set; }
     public Guid? UserId { get; set; }
     public User? User { get; set; }
+    public Guid? OrderId { get; set; }
     public string UserName { get; set; } = string.Empty;
     public int Rating { get; set; } = 5; // 1 to 5
     public string Comment { get; set; } = string.Empty;
+    public bool IsHidden { get; set; } = false;
+    public string? AdminReply { get; set; }
+    public DateTime? AdminRepliedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

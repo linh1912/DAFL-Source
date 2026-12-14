@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { CategoryFilter } from '../components/product/CategoryFilter';
+import { CategoryFilter } from '../features/products/components/CategoryFilter';
 import { Header } from '../components/common/Header';
 import { Category } from '../../../Shared/types';
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { PayOSGatewayView } from '../components/checkout/PayOSGatewayView';
+import { PayOSGatewayView } from '../features/checkout/components/PayOSGatewayView';
 
 /**
  * PayOS chi con 2 cach thanh toan: quet VietQR tai cho (mac dinh)

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import AdminPage from '../components/admin/AdminPage';
+import AdminPage from '../layouts/AdminShell';
 
 const respond = (status: number, body: unknown) =>
   Promise.resolve({ status, json: () => Promise.resolve(body) } as unknown as Response);

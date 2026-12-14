@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { UsePointsSection, UsePointsSectionProps } from '../components/cart/UsePointsSection';
+import { UsePointsSection, UsePointsSectionProps } from '../features/cart/components/UsePointsSection';
 
 /** Wrapper có state để kiểm chứng hành vi kẹp số điểm + toggle. */
 function StatefulSection(props: Omit<UsePointsSectionProps, 'pointsToUse' | 'onPointsToUseChange'> & { initialPoints?: number }) {

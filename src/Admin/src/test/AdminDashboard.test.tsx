@@ -414,13 +414,18 @@ describe('AdminDashboard', () => {
     expect(within(block).getByText('Không có việc cần xử lý. Mọi thứ đang ổn.')).toBeTruthy();
   });
 
-  it('Xem dạng bảng hiện bảng doanh thu theo ngày (kỳ này + kỳ trước)', async () => {
+  it('Xem dạng bảng hiện bảng doanh thu theo ngày (kỳ này + kỳ trước) có phân trang', async () => {
     renderDashboard();
     await screen.findByTestId('admin-dashboard-kpi-revenue');
     fireEvent.click(screen.getByTestId('admin-dashboard-chart-table-btn'));
     const table = await screen.findByTestId('admin-dashboard-chart-table');
-    // 30 ngày → 30 dòng; ngày có đơn hiện đủ tiền
-    expect(within(table).getAllByRole('row')).toHaveLength(31);
+    // Phân trang 10 dòng/trang → trang 1 có 1 hàng header + 10 dòng dữ liệu
+    expect(within(table).getAllByRole('row')).toHaveLength(11);
+    expect(screen.getByTestId('admin-dashboard-chart-pagination-range')).toHaveTextContent('Trang 1 / 3');
+    // Chuyển tới trang 3 (những ngày gần nhất) để kiểm tra dữ liệu kỳ này
+    fireEvent.click(screen.getByTestId('admin-dashboard-chart-pagination-next'));
+    fireEvent.click(screen.getByTestId('admin-dashboard-chart-pagination-next'));
+    expect(screen.getByTestId('admin-dashboard-chart-pagination-range')).toHaveTextContent('Trang 3 / 3');
     expect(within(table).getByText('3.000.000₫')).toBeTruthy();
     expect(within(table).getByText('2.000.000₫')).toBeTruthy();
   });

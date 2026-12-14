@@ -39,7 +39,9 @@ public class User
     public string? PhoneNumber { get; set; }
     public string? Address { get; set; }
     public string? AvatarUrl { get; set; }
-    public string Role { get; set; } = "Customer"; // "Customer" | "SuperAdmin" (tài liệu §1.2; giá trị cũ "Admin" được DbInitializer migrate về "SuperAdmin")
+    public string Role { get; set; } = "Customer"; // "Customer" | "SuperAdmin" | "AdminStaff" (tài liệu §1.2; giá trị cũ "Admin" được DbInitializer migrate về "SuperAdmin")
+    public Guid? AdminRoleId { get; set; }
+    public AdminRole? AdminRole { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>Admin khóa tài khoản: không đăng nhập và không checkout được (tài liệu §3).</summary>
@@ -484,6 +486,21 @@ public class NewsletterSubscription
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>Vai trò & ma trận phân quyền quản trị Admin (tách biệt hoàn toàn khỏi Khách hàng).</summary>
+public class AdminRole
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public bool IsActive { get; set; } = true;
+    public bool IsSystem { get; set; } = false;
+    public string PermissionsJson { get; set; } = "{}";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? UpdatedAt { get; set; }
+    public List<User> Users { get; set; } = new();
+}
+
 // ==========================================
 // 3. EF Core DbContext Definition
 // ==========================================
@@ -521,6 +538,7 @@ public class AppDbContext : DbContext
     public DbSet<RefundRecord> RefundRecords => Set<RefundRecord>();
     public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
     public DbSet<NewsletterSubscription> NewsletterSubscriptions => Set<NewsletterSubscription>();
+    public DbSet<AdminRole> AdminRoles => Set<AdminRole>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -536,6 +554,19 @@ public class AppDbContext : DbContext
             entity.Property(u => u.MembershipTier).HasMaxLength(20).HasDefaultValue("Member");
             entity.Property(u => u.TotalSpent12m).HasPrecision(18, 2);
             entity.Property(u => u.PhoneNumber).HasMaxLength(20);
+            entity.HasOne(u => u.AdminRole)
+                  .WithMany(r => r.Users)
+                  .HasForeignKey(u => u.AdminRoleId)
+                  .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<AdminRole>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.HasIndex(r => r.Code).IsUnique();
+            entity.Property(r => r.Code).HasMaxLength(50).IsRequired();
+            entity.Property(r => r.Name).HasMaxLength(120).IsRequired();
+            entity.Property(r => r.Description).HasMaxLength(500);
         });
 
         modelBuilder.Entity<UserExternalIdentity>(entity =>

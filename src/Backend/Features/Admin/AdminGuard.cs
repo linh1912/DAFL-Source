@@ -45,10 +45,24 @@ public static class AdminGuard
                 new { success = false, message = "Tài khoản đã bị khóa." },
                 statusCode: StatusCodes.Status403Forbidden));
 
-        if (user.Role != "SuperAdmin" && user.Role != "Admin")
+        if (user.Role != "SuperAdmin" && user.Role != "Admin" && user.Role != "AdminStaff")
             return (null, Results.Json(
                 new { success = false, message = "Bạn không có quyền truy cập khu vực quản trị." },
                 statusCode: StatusCodes.Status403Forbidden));
+
+        if (user.Role == "AdminStaff")
+        {
+            if (!user.AdminRoleId.HasValue)
+                return (null, Results.Json(
+                    new { success = false, message = "Tài khoản quản trị chưa được gán vai trò." },
+                    statusCode: StatusCodes.Status403Forbidden));
+            var assignedRole = await db.AdminRoles.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == user.AdminRoleId.Value, ct);
+            if (assignedRole == null || !assignedRole.IsActive)
+                return (null, Results.Json(
+                    new { success = false, message = "Vai trò quản trị của tài khoản đang ngừng hoạt động." },
+                    statusCode: StatusCodes.Status403Forbidden));
+        }
 
         return (user, null);
     }

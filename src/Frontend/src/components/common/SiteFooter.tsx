@@ -39,8 +39,8 @@ export const SiteFooter: React.FC = () => {
     <div className="site-chrome">
       <section className="newsletter-band" aria-labelledby="newsletter-title">
         <div className="newsletter-copy">
-          <h2 id="newsletter-title">Ưu đãi mỹ phẩm mỗi tuần</h2>
-          <p>Deal làm đẹp và mã giảm giá gửi thẳng tới hộp thư của bạn.</p>
+          <h2 id="newsletter-title">Đăng ký nhận tin ưu đãi từ DAFL</h2>
+          <p>Nhận ngay ưu đãi làm đẹp, bộ sưu tập mới và mã giảm giá gửi thẳng tới hộp thư của bạn.</p>
         </div>
         {newsletterDone ? (
           <p className="newsletter-success">
@@ -58,9 +58,11 @@ export const SiteFooter: React.FC = () => {
                 type="email"
                 value={newsletterEmail}
                 onChange={e => setNewsletterEmail(e.target.value)}
-                placeholder="Nhập email của bạn"
+                placeholder="Nhập email của bạn..."
               />
-              <button type="submit" disabled={newsletterBusy}>{newsletterBusy ? 'Đang đăng ký...' : 'Đăng ký'}</button>
+              <button type="submit" disabled={newsletterBusy}>
+                {newsletterBusy ? 'Đang đăng ký...' : 'Đăng ký'}
+              </button>
             </div>
             {newsletterError && <span className="newsletter-error">{newsletterError}</span>}
           </form>
@@ -69,20 +71,24 @@ export const SiteFooter: React.FC = () => {
 
       <footer className="site-footer">
         <div className="site-footer-brand">
-          <div className="site-footer-logo">DAFL</div>
-          <p>Mỹ phẩm chính hãng từ nhiều gian hàng, giá rõ ràng.</p>
+          <div className="site-footer-logo">DAFL BEAUTY &amp; CARE</div>
+          <p>Nền tảng mua sắm mỹ phẩm chính hãng, tinh tế và minh bạch từ nhiều gian hàng tuyển chọn.</p>
           <p className="site-footer-contact">
-            <Phone size={14} /> Hotline 1900 0000 (8h–21h)
+            <Phone size={14} /> Hotline: 1900 0000 (8h00 – 21h00)
           </p>
           <p className="site-footer-contact">
-            <MapPin size={14} /> Gian hàng DAFL trên toàn quốc
+            <MapPin size={14} /> Hệ thống gian hàng DAFL trên toàn quốc
           </p>
+          <div className="footer-socials" aria-label="Mạng xã hội DAFL">
+            <Link to="/" className="footer-social-pill">Facebook</Link>
+            <Link to="/" className="footer-social-pill">Instagram</Link>
+            <Link to="/" className="footer-social-pill">TikTok</Link>
+          </div>
         </div>
 
         <nav aria-label="Mua sắm tại DAFL">
-          <h3>Mua sắm</h3>
+          <h3>Sản phẩm</h3>
           <ul>
-            {/* Danh mục mỹ phẩm chưa có route riêng — về trang chủ (danh mục + Flash Sale đều ở đó). */}
             <li><Link to="/" data-testid="footer-link-category-skincare">Chăm sóc da</Link></li>
             <li><Link to="/" data-testid="footer-link-category-makeup">Trang điểm</Link></li>
             <li><Link to="/" data-testid="footer-link-category-hair">Chăm sóc tóc</Link></li>
@@ -92,9 +98,9 @@ export const SiteFooter: React.FC = () => {
         </nav>
 
         <nav aria-label="Hỗ trợ khách hàng DAFL">
-          <h3>Hỗ trợ khách hàng</h3>
+          <h3>Chính sách &amp; Hỗ trợ</h3>
           <ul>
-            <li><Link to="/" data-testid="footer-link-guide">Hướng dẫn mua hàng</Link></li>
+            <li><Link to="/" data-testid="footer-link-guide">Chính sách mua hàng</Link></li>
             <li><Link to="/cart" data-testid="footer-link-shipping">Chính sách vận chuyển</Link></li>
             <li><Link to="/orders" data-testid="footer-link-returns">Đổi trả trong 30 ngày</Link></li>
             <li><Link to="/orders" data-testid="footer-link-track-order">Tra cứu đơn hàng</Link></li>
@@ -115,9 +121,9 @@ export const SiteFooter: React.FC = () => {
       </footer>
 
       <div className="footer-bottom">
-        <span>© 2026 DAFL. Bảo lưu mọi quyền.</span>
+        <span>© 2026 DAFL Beauty &amp; Care. Bảo lưu mọi quyền.</span>
         <span className="footer-payments">
-          <CreditCard size={15} /> Thanh toán: PayOS · COD · Visa · Mastercard
+          <CreditCard size={15} /> Thanh toán an toàn: PayOS · VietQR · COD
         </span>
       </div>
     </div>

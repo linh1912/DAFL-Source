@@ -264,9 +264,6 @@ export function PromoUsagesPage({ promo, onBackToList }: {
             <input type="date" className="sa-input" value={dateTo} data-testid="admin-promo-usages-date-to" aria-label="Lọc đến ngày" onChange={e => setDateTo(e.target.value)} />
           </label>
         </div>
-        <p className="sa-muted-text sa-promo-usages-note">
-          Tìm/lọc chỉ áp dụng trên trang hiện tại — API lượt dùng chưa hỗ trợ tham số tìm kiếm/lọc.
-        </p>
         {loading ? (
           <p className="sa-muted-text">Đang tải lịch sử sử dụng...</p>
         ) : error ? (
@@ -279,25 +276,20 @@ export function PromoUsagesPage({ promo, onBackToList }: {
         ) : (
           <div className="sa-table-wrap">
             <table>
-              <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Giá trị đơn hàng</th><th>Số tiền giảm</th><th>Thời gian sử dụng</th><th>Trạng thái</th></tr></thead>
+              <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Số tiền giảm</th><th>Thời gian sử dụng</th></tr></thead>
               <tbody>
                 {filtered.map(u => (
                   <tr key={u.id}>
                     <td><span className="sa-code">{u.orderDisplayCode ?? u.orderId}</span></td>
                     <td>{u.userEmail}</td>
-                    <td>—</td>
                     <td className="sa-cell-money"><span className="sa-money">{fmtMoney(u.discountAmount)}</span></td>
                     <td>{fmtDateTime(u.createdAt)}</td>
-                    <td>—</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-        <p className="sa-muted-text sa-promo-usages-note">
-          Cột “Giá trị đơn hàng” và “Trạng thái” hiện “—” vì API lượt dùng không trả 2 trường này (chỉ có email khách, mã đơn, số tiền giảm, thời gian sử dụng).
-        </p>
         {filtered.length > 0 && (
           <Pagination page={page} totalPages={totalPages} total={totalForPager} pageSize={USAGE_PAGE_SIZE} testid="admin-promo-usages-pagination" onPage={setPage} />
         )}

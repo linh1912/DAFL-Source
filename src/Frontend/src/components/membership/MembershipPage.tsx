@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Award, RefreshCw, Tag } from 'lucide-react';
+import { ArrowLeft, Award, RefreshCw, Tag, CheckCircle2, Gift, Calendar, Sparkles } from 'lucide-react';
 import { apiJson } from '../../../../Shared/utils/api';
 import { formatPrice } from '../../utils/formatters';
 
 /**
- * Trang Hội viên riêng (/membership) — đợt 13, mục 2.
+ * Trang Hội viên riêng (/membership).
  * Dùng 3 endpoint đã có ở backend (Program.cs § Membership):
  *  - GET /api/membership/me — hạng, số dư điểm, chi tiêu 12 tháng, hạng tiếp theo
  *  - GET /api/membership/points — sổ cái điểm (lịch sử tích/dùng điểm)
@@ -127,7 +127,6 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({ onBack }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Đồng bộ ô ngày sinh khi /me tải xong (birthDate dạng ISO, lấy phần ngày).
   useEffect(() => {
     if (info?.birthDate) setBirthDateInput(info.birthDate.slice(0, 10));
   }, [info?.birthDate]);
@@ -176,32 +175,33 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({ onBack }) => {
   const progress = nextGoal > 0 ? Math.min(100, Math.round((spent / nextGoal) * 100)) : 100;
 
   return (
-    <section className="orders-page" data-testid="membership-page">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14 }}>
+    <section className="membership-page orders-page" data-testid="membership-page">
+      <div className="membership-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-secondary"
-              style={{ padding: '8px 14px', fontSize: '0.85rem' }}
+              style={{ padding: '7px 14px', fontSize: '0.84rem' }}
               onClick={onBack}
             >
-              <ArrowLeft size={16} /> Tiếp tục mua sắm
+              <ArrowLeft size={15} /> Tiếp tục mua sắm
             </button>
-            <h1 className="page-title" style={{ margin: 0 }}>
+            <h1 className="page-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 10 }}>
               <Award size={26} color="var(--primary)" /> Hội viên của tôi
             </h1>
           </div>
-          <p className="page-subtitle" style={{ marginTop: 6 }}>
+          <p className="page-subtitle" style={{ margin: '8px 0 0' }}>
             Hạng hội viên, số dư điểm và ưu đãi của bạn — 1 điểm = 1.000đ khi thanh toán.
           </p>
         </div>
+
         <button
           type="button"
           className="btn btn-secondary"
           onClick={() => void load()}
           disabled={loading}
-          style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6 }}
+          style={{ fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
           data-testid="membership-refresh-btn"
         >
           <RefreshCw size={15} className={loading ? 'spin' : ''} />
@@ -209,7 +209,12 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({ onBack }) => {
         </button>
       </div>
 
-      {loading && <p>Đang tải thông tin hội viên...</p>}
+      {loading && (
+        <div className="membership-panel" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+          Đang tải thông tin hội viên...
+        </div>
+      )}
+
       {error && !loading && (
         <div className="empty-state-card" data-testid="membership-login-required">
           <p>{error}</p>
@@ -218,188 +223,228 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({ onBack }) => {
 
       {!loading && !error && info && (
         <>
-          {/* Hạng hiện tại + số dư điểm */}
-          <div
-            className="empty-state-card"
-            style={{ textAlign: 'left', display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'center' }}
-            data-testid="membership-tier"
-          >
-            <div>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Hạng hiện tại</div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#d81b60' }}>{info.tierLabel}</div>
-              <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                Chi tiêu 12 tháng: {formatPrice(spent)}
+          {/* Khung tổng quan hạng & điểm hội viên */}
+          <div className="membership-hero-card" data-testid="membership-tier">
+            <div className="membership-tier-col">
+              <span className="membership-kicker">Hạng hiện tại</span>
+              <div className="membership-tier-name">{info.tierLabel}</div>
+              <div className="membership-tier-spend">
+                Chi tiêu 12 tháng: <strong>{formatPrice(spent)}</strong>
                 {info.nextTierLabel ? (
-                  <> — còn {formatPrice(Math.max(0, nextGoal - spent))} nữa để lên hạng {info.nextTierLabel}</>
+                  <> — còn <strong>{formatPrice(Math.max(0, nextGoal - spent))}</strong> nữa để lên hạng {info.nextTierLabel}</>
                 ) : (
                   <> — bạn đang ở hạng cao nhất</>
                 )}
               </div>
               {info.nextTierLabel && (
                 <div
-                  style={{ height: 8, background: '#f1f1f1', borderRadius: 4, marginTop: 8, overflow: 'hidden' }}
+                  className="membership-progress-track"
                   role="progressbar"
                   aria-valuenow={progress}
                   aria-valuemin={0}
                   aria-valuemax={100}
                 >
-                  <div style={{ width: `${progress}%`, height: '100%', background: '#ffd900' }} />
+                  <div className="membership-progress-fill" style={{ width: `${progress}%` }} />
                 </div>
               )}
             </div>
-            <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Số dư điểm khả dụng</div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 700 }} data-testid="membership-points-balance">
+
+            <div className="membership-points-wallet">
+              <span className="membership-kicker">Số dư điểm khả dụng</span>
+              <div className="membership-points-value" data-testid="membership-points-balance">
                 {info.availablePoints.toLocaleString('vi-VN')} điểm
               </div>
-              <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                Tương đương {formatPrice(pointsValue)} khi thanh toán
+              <div className="membership-points-equiv">
+                Tương đương <strong>{formatPrice(pointsValue)}</strong> khi thanh toán
                 {info.expiringSoonPoints > 0 && (
-                  <> — sắp hết hạn: {info.expiringSoonPoints.toLocaleString('vi-VN')} điểm</>
+                  <span className="membership-expiring-note">
+                    {' '}— sắp hết hạn: {info.expiringSoonPoints.toLocaleString('vi-VN')} điểm
+                  </span>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Quyền lợi theo hạng */}
-          <div style={{ marginTop: 24 }} data-testid="membership-benefits">
-            <h2 style={{ fontSize: '1.15rem', margin: '0 0 10px' }}>Quyền lợi hạng {info.tierLabel}</h2>
-            <ul style={{ margin: 0, paddingLeft: 20, lineHeight: 1.8 }}>
-              <li>Tích 1 điểm cho mỗi {info.spendPerPoint.toLocaleString('vi-VN')}đ chi tiêu.</li>
-              <li>Dùng điểm giảm tối đa {info.maxPointsPercent}% giá trị đơn hàng.</li>
-              <li>{freeShipText(info.freeShipThreshold)}.</li>
-              <li>1 điểm = 1.000đ khi thanh toán; điểm hết hạn sau 12 tháng.</li>
-              {(info.tier === 'Gold' || info.tier === 'Diamond') && (
-                <li>Voucher sinh nhật hằng năm (nhận trong 30 ngày quanh ngày sinh).</li>
-              )}
-            </ul>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-              {TIER_ORDER.map(t => (
-                <span
-                  key={t}
-                  data-testid={`membership-tier-badge-${t}`}
-                  style={{
-                    padding: '6px 12px',
-                    borderRadius: 20,
-                    fontSize: '0.85rem',
-                    fontWeight: t === info.tier ? 700 : 400,
-                    background: t === info.tier ? '#ffd900' : '#f1f1f1',
-                    color: t === info.tier ? '#111' : 'var(--text-muted)',
-                  }}
-                >
-                  {TIER_LABELS[t]}{t === info.tier ? ' • Hạng của bạn' : ''}
-                </span>
-              ))}
-            </div>
-          </div>
+          <div className="membership-grid">
+            {/* Cột trái: Quyền lợi & Ngày sinh */}
+            <div className="membership-col">
+              <section className="membership-panel" data-testid="membership-benefits">
+                <div className="membership-panel-head">
+                  <Sparkles size={18} color="var(--primary)" />
+                  <h2>Quyền lợi hạng {info.tierLabel}</h2>
+                </div>
 
-          {/* Ngày sinh & voucher sinh nhật — đợt 15, mục 3 */}
-          <div style={{ marginTop: 24 }} data-testid="birthdate-section">
-            <h2 style={{ fontSize: '1.15rem', margin: '0 0 10px' }}>Ngày sinh &amp; voucher sinh nhật</h2>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <label htmlFor="birthdate-input" style={{ fontSize: '0.9rem' }}>
-                Ngày sinh
-              </label>
-              <input
-                id="birthdate-input"
-                type="date"
-                data-testid="birthdate-input"
-                value={birthDateInput}
-                onChange={e => setBirthDateInput(e.target.value)}
-              />
-              <button
-                type="button"
-                className="btn btn-primary"
-                data-testid="birthdate-save-btn"
-                onClick={() => void saveBirthDate()}
-              >
-                Lưu ngày sinh
-              </button>
-            </div>
-            {birthDateError && (
-              <p data-testid="birthdate-error-msg" style={{ color: '#d81b60', margin: '8px 0 0' }}>
-                {birthDateError}
-              </p>
-            )}
-            {birthDateSuccess && (
-              <p data-testid="birthdate-success-msg" style={{ color: '#1a7f37', margin: '8px 0 0' }}>
-                {birthDateSuccess}
-              </p>
-            )}
-            <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', margin: '16px 0 10px' }}>
-              Chỉ hạng Vàng trở lên, trong 30 ngày quanh ngày sinh, mỗi năm 1 lần.
-            </p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              data-testid="claim-birthday-voucher-btn"
-              onClick={() => void claimBirthdayVoucher()}
-            >
-              Nhận voucher sinh nhật
-            </button>
-            {voucherError && (
-              <p data-testid="birthday-voucher-error-msg" style={{ color: '#d81b60', margin: '8px 0 0' }}>
-                {voucherError}
-              </p>
-            )}
-            {voucherSuccess && (
-              <p data-testid="birthday-voucher-success-msg" style={{ color: '#1a7f37', margin: '8px 0 0' }}>
-                {voucherSuccess}
-              </p>
-            )}
-          </div>
-
-          {/* Voucher của tôi */}
-          <div style={{ marginTop: 24 }}>
-            <h2 style={{ fontSize: '1.15rem', margin: '0 0 10px' }}>
-              <Tag size={18} color="var(--primary)" /> Ưu đãi của tôi
-            </h2>
-            {vouchers.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)' }}>Bạn chưa có voucher nào.</p>
-            ) : (
-              <div className="orders-list-container" data-testid="membership-vouchers">
-                {vouchers.map(v => (
-                  <div key={v.id} className="order-card" data-testid={`membership-voucher-${v.code}`}>
-                    <strong>{v.code}</strong> — {v.description}
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                      Giảm {v.discountType === 'Percentage' ? `${v.discountValue}%` : formatPrice(v.discountValue)}
-                      {v.maxDiscountAmount ? `, tối đa ${formatPrice(v.maxDiscountAmount)}` : ''}
-                      {v.minOrderAmount > 0 ? `, đơn tối thiểu ${formatPrice(v.minOrderAmount)}` : ''}
-                      {v.expiryDate ? ` — hết hạn ${fmtDate(v.expiryDate)}` : ''}
-                      {v.isPersonal ? ' • Voucher cá nhân' : ''}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Lịch sử điểm */}
-          <div style={{ marginTop: 24 }} data-testid="membership-history">
-            <h2 style={{ fontSize: '1.15rem', margin: '0 0 10px' }}>Lịch sử điểm</h2>
-            {history.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)' }}>Chưa có giao dịch điểm nào.</p>
-            ) : (
-              <div className="orders-list-container">
-                {history.map(h => (
-                  <div key={h.id} className="order-card" data-testid={`membership-history-item-${h.id}`}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                      <span>
-                        <strong>{LEDGER_TYPE_LABELS[h.type] ?? h.type}</strong>
-                        {h.reason ? ` — ${h.reason}` : ''}
+                <div className="membership-tier-stepper">
+                  {TIER_ORDER.map(t => {
+                    const active = t === info.tier;
+                    return (
+                      <span
+                        key={t}
+                        data-testid={`membership-tier-badge-${t}`}
+                        className={`membership-tier-pill ${active ? 'active' : ''}`}
+                      >
+                        {TIER_LABELS[t]}
+                        {active ? ' • Hạng của bạn' : ''}
                       </span>
-                      <span style={{ fontWeight: 700, color: h.points >= 0 ? '#1a7f37' : '#d81b60' }}>
-                        {h.points >= 0 ? `+${h.points}` : h.points} điểm
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                      {fmtDate(h.createdAt)}
-                      {h.expiresAt ? ` — hết hạn ${fmtDate(h.expiresAt)}` : ''}
-                    </div>
+                    );
+                  })}
+                </div>
+
+                <ul className="membership-benefit-list">
+                  <li>
+                    <CheckCircle2 size={16} color="var(--primary)" />
+                    <span>Tích 1 điểm cho mỗi {info.spendPerPoint.toLocaleString('vi-VN')}đ chi tiêu.</span>
+                  </li>
+                  <li>
+                    <CheckCircle2 size={16} color="var(--primary)" />
+                    <span>Dùng điểm giảm tối đa {info.maxPointsPercent}% giá trị đơn hàng.</span>
+                  </li>
+                  <li>
+                    <CheckCircle2 size={16} color="var(--primary)" />
+                    <span>{freeShipText(info.freeShipThreshold)}.</span>
+                  </li>
+                  <li>
+                    <CheckCircle2 size={16} color="var(--primary)" />
+                    <span>1 điểm = 1.000đ khi thanh toán; điểm hết hạn sau 12 tháng.</span>
+                  </li>
+                  {(info.tier === 'Gold' || info.tier === 'Diamond') && (
+                    <li>
+                      <CheckCircle2 size={16} color="var(--primary)" />
+                      <span>Voucher sinh nhật hằng năm (nhận trong 30 ngày quanh ngày sinh).</span>
+                    </li>
+                  )}
+                </ul>
+              </section>
+
+              <section className="membership-panel" data-testid="birthdate-section">
+                <div className="membership-panel-head">
+                  <Gift size={18} color="var(--primary)" />
+                  <h2>Ngày sinh &amp; voucher sinh nhật</h2>
+                </div>
+
+                <div className="membership-birthdate-row">
+                  <label htmlFor="birthdate-input" className="form-label" style={{ margin: 0 }}>
+                    Ngày sinh
+                  </label>
+                  <input
+                    id="birthdate-input"
+                    type="date"
+                    className="form-input membership-date-input"
+                    data-testid="birthdate-input"
+                    value={birthDateInput}
+                    onChange={e => setBirthDateInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    data-testid="birthdate-save-btn"
+                    onClick={() => void saveBirthDate()}
+                  >
+                    Lưu ngày sinh
+                  </button>
+                </div>
+
+                {birthDateError && (
+                  <p data-testid="birthdate-error-msg" className="membership-feedback error">
+                    {birthDateError}
+                  </p>
+                )}
+                {birthDateSuccess && (
+                  <p data-testid="birthdate-success-msg" className="membership-feedback success">
+                    {birthDateSuccess}
+                  </p>
+                )}
+
+                <div className="membership-birthday-box">
+                  <p>
+                    <Calendar size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />
+                    Chỉ hạng Vàng trở lên, trong 30 ngày quanh ngày sinh, mỗi năm 1 lần.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    data-testid="claim-birthday-voucher-btn"
+                    onClick={() => void claimBirthdayVoucher()}
+                  >
+                    Nhận voucher sinh nhật
+                  </button>
+                </div>
+
+                {voucherError && (
+                  <p data-testid="birthday-voucher-error-msg" className="membership-feedback error">
+                    {voucherError}
+                  </p>
+                )}
+                {voucherSuccess && (
+                  <p data-testid="birthday-voucher-success-msg" className="membership-feedback success">
+                    {voucherSuccess}
+                  </p>
+                )}
+              </section>
+            </div>
+
+            {/* Cột phải: Ưu đãi & Lịch sử điểm */}
+            <div className="membership-col">
+              <section className="membership-panel">
+                <div className="membership-panel-head">
+                  <Tag size={18} color="var(--primary)" />
+                  <h2>Ưu đãi của tôi</h2>
+                </div>
+
+                {vouchers.length === 0 ? (
+                  <div className="membership-empty-inline">Bạn chưa có voucher nào.</div>
+                ) : (
+                  <div className="membership-list" data-testid="membership-vouchers">
+                    {vouchers.map(v => (
+                      <div key={v.id} className="membership-voucher-ticket" data-testid={`membership-voucher-${v.code}`}>
+                        <div className="membership-voucher-head">
+                          <span className="membership-voucher-code">{v.code}</span>
+                          {v.isPersonal && <span className="membership-personal-tag">Cá nhân</span>}
+                        </div>
+                        <div className="membership-voucher-desc">{v.description}</div>
+                        <div className="membership-voucher-meta">
+                          Giảm {v.discountType === 'Percentage' ? `${v.discountValue}%` : formatPrice(v.discountValue)}
+                          {v.maxDiscountAmount ? `, tối đa ${formatPrice(v.maxDiscountAmount)}` : ''}
+                          {v.minOrderAmount > 0 ? `, đơn tối thiểu ${formatPrice(v.minOrderAmount)}` : ''}
+                          {v.expiryDate ? ` — hết hạn ${fmtDate(v.expiryDate)}` : ''}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
+                )}
+              </section>
+
+              <section className="membership-panel" data-testid="membership-history">
+                <div className="membership-panel-head">
+                  <Award size={18} color="var(--primary)" />
+                  <h2>Lịch sử điểm</h2>
+                </div>
+
+                {history.length === 0 ? (
+                  <div className="membership-empty-inline">Chưa có giao dịch điểm nào.</div>
+                ) : (
+                  <div className="membership-list">
+                    {history.map(h => (
+                      <div key={h.id} className="membership-history-row" data-testid={`membership-history-item-${h.id}`}>
+                        <div>
+                          <div className="membership-history-title">
+                            <strong>{LEDGER_TYPE_LABELS[h.type] ?? h.type}</strong>
+                            {h.reason ? ` — ${h.reason}` : ''}
+                          </div>
+                          <div className="membership-history-date">
+                            {fmtDate(h.createdAt)}
+                            {h.expiresAt ? ` — hết hạn ${fmtDate(h.expiresAt)}` : ''}
+                          </div>
+                        </div>
+                        <span className={`membership-history-delta ${h.points >= 0 ? 'plus' : 'minus'}`}>
+                          {h.points >= 0 ? `+${h.points}` : h.points} điểm
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
           </div>
         </>
       )}

@@ -1130,10 +1130,20 @@ app.MapGet("/api/admin/profile", async (HttpContext httpContext, AppDbContext db
 {
     var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
     if (error != null) return error;
+    AdminRole? roleEntity = admin!.AdminRoleId.HasValue
+        ? await dbContext.AdminRoles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == admin.AdminRoleId.Value)
+        : null;
+    var permissions = admin.Role == "SuperAdmin" || admin.Role == "Admin"
+        ? AdminRbacCatalog.FullPermissions()
+        : AdminRbacCatalog.Parse(roleEntity?.PermissionsJson);
     return Results.Ok(ApiResponse<object>.Ok(new
     {
-        admin!.Id, admin.Email, admin.FullName, admin.PhoneNumber, admin.Address,
-        admin.Role, admin.LastLoginAt, admin.CreatedAt,
+        admin.Id, admin.Email, admin.FullName, admin.PhoneNumber, admin.Address,
+        admin.Role, admin.AdminRoleId,
+        AdminRoleCode = roleEntity?.Code ?? (admin.Role == "SuperAdmin" ? "ROLE_SUPERADMIN" : null),
+        AdminRoleName = roleEntity?.Name ?? (admin.Role == "SuperAdmin" ? "Quản trị viên hệ thống" : null),
+        Permissions = permissions,
+        admin.LastLoginAt, admin.CreatedAt,
         EmailReadOnly = true // Email là định danh đăng nhập + nhận OTP — không sửa qua endpoint này (§2.1).
     }));
 })
@@ -1269,6 +1279,17 @@ app.MapPost("/api/admin/upload", async (HttpContext httpContext, AppDbContext db
 .WithTags("Admin - Quản trị");
 
 // --- Sản phẩm / Danh mục (admin) ---
+app.MapGet("/api/admin/products", async (string? search, Guid? categoryId, bool? isActive, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new ListAdminProductsQuery(search, categoryId, isActive, page ?? 1, pageSize ?? 20));
+    return Results.Ok(result);
+})
+.WithName("AdminListProducts")
+.WithSummary("Admin xem danh sách sản phẩm (gồm cả sản phẩm ngừng bán, trừ xóa mềm)")
+.WithTags("Admin - Quản trị");
+
 app.MapPost("/api/admin/products", async (CreateProductRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
     var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
@@ -1667,6 +1688,156 @@ app.MapGet("/api/admin/audit-log", async (string? action, Guid? actorId, DateTim
 .WithSummary("Admin xem AuditLog (lọc theo người/hành động/ngày; không sửa/xóa được)")
 .WithTags("Admin - Quản trị");
 
+// --- Phân quyền quản trị (chỉ SuperAdmin): xem vai trò hệ thống, tài khoản & cập nhật Role ---
+app.MapGet("/api/admin/permissions", async (string? role, string? search, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new GetAdminPermissionsQuery(admin!.Id, role, search));
+    return Results.Ok(result);
+})
+.WithName("AdminGetPermissions")
+.WithSummary("Admin xem bảng phân quyền 2 vai trò (SuperAdmin/Customer) và danh sách tài khoản")
+.WithTags("Admin - Quản trị");
+
+app.MapPut("/api/admin/accounts/{id:guid}/role", async (Guid id, UpdateAccountRoleRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var before = await dbContext.Users.AsNoTracking().Where(u => u.Id == id).Select(u => new { u.Email, u.Role }).FirstOrDefaultAsync();
+    var result = await mediator.Send(new UpdateAccountRoleCommand(id, admin!.Id, request.Role));
+    if (result.Success && before != null && before.Role != request.Role?.Trim())
+    {
+        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_UPDATE_ROLE", "User", id.ToString(),
+            new { before.Email, before.Role }, new { before.Email, Role = request.Role?.Trim() }, AdminGuard.ClientIp(httpContext));
+    }
+    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+})
+.WithName("AdminUpdateAccountRole")
+.WithSummary("SuperAdmin cập nhật vai trò tài khoản (SuperAdmin / Customer), có AuditLog và vô hiệu JWT cũ")
+.WithTags("Admin - Quản trị");
+
+// --- Vai trò & Phân quyền Admin (RBAC thật) + Quản trị viên (chỉ tài khoản Admin) ---
+app.MapGet("/api/admin/roles", async (HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new ListAdminRolesQuery());
+    return Results.Ok(result);
+})
+.WithName("AdminListRoles")
+.WithSummary("Danh sách vai trò & ma trận quyền quản trị (lưu PostgreSQL)")
+.WithTags("Admin - Quản trị");
+
+app.MapGet("/api/admin/roles/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext) =>
+{
+    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var role = await dbContext.AdminRoles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id);
+    if (role == null) return Results.NotFound(ApiResponse<string>.Fail("Không tìm thấy vai trò."));
+    var adminCount = await dbContext.Users.CountAsync(u => u.AdminRoleId == id && (u.Role == "SuperAdmin" || u.Role == "Admin" || u.Role == "AdminStaff"));
+    return Results.Ok(ApiResponse<object>.Ok(new
+    {
+        role = new AdminRoleDto(role.Id, role.Code, role.Name, role.Description, role.IsActive, role.IsSystem,
+            AdminRbacCatalog.Parse(role.PermissionsJson), adminCount, role.CreatedAt, role.UpdatedAt),
+        catalog = AdminRbacCatalog.Groups
+    }));
+})
+.WithName("AdminGetRole")
+.WithSummary("Chi tiết 1 vai trò phân quyền + danh mục chức năng")
+.WithTags("Admin - Quản trị");
+
+app.MapPost("/api/admin/roles", async (CreateAdminRoleRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new CreateAdminRoleCommand(request.Code, request.Name, request.Description, request.IsActive, request.Permissions));
+    if (result.Success)
+    {
+        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_ROLE", "AdminRole", result.Data!.Id.ToString(),
+            null, new { request.Code, request.Name, request.IsActive }, AdminGuard.ClientIp(httpContext));
+    }
+    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+})
+.WithName("AdminCreateRole")
+.WithSummary("Thêm mới vai trò & ma trận phân quyền quản trị")
+.WithTags("Admin - Quản trị");
+
+app.MapPut("/api/admin/roles/{id:guid}", async (Guid id, UpdateAdminRoleRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new UpdateAdminRoleCommand(id, request.Name, request.Description, request.IsActive, request.Permissions));
+    if (result.Success)
+    {
+        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_UPDATE_ROLE_MATRIX", "AdminRole", id.ToString(),
+            null, new { request.Name, request.IsActive }, AdminGuard.ClientIp(httpContext));
+    }
+    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+})
+.WithName("AdminUpdateRole")
+.WithSummary("Cập nhật vai trò & ma trận phân quyền quản trị")
+.WithTags("Admin - Quản trị");
+
+app.MapDelete("/api/admin/roles/{id:guid}", async (Guid id, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new DeleteAdminRoleCommand(id));
+    if (result.Success)
+    {
+        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_DELETE_ROLE", "AdminRole", id.ToString(),
+            null, null, AdminGuard.ClientIp(httpContext));
+    }
+    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+})
+.WithName("AdminDeleteRole")
+.WithSummary("Xóa vai trò quản trị (chặn vai trò hệ thống hoặc đang có quản trị viên)")
+.WithTags("Admin - Quản trị");
+
+app.MapGet("/api/admin/admin-users", async (string? search, Guid? adminRoleId, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (_, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new ListAdminUsersQuery(search, adminRoleId));
+    return Results.Ok(result);
+})
+.WithName("AdminListAdminUsers")
+.WithSummary("Danh sách tài khoản quản trị viên (KHÔNG bao gồm khách hàng)")
+.WithTags("Admin - Quản trị");
+
+app.MapPost("/api/admin/admin-users", async (CreateAdminUserRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new CreateAdminUserCommand(request.Email, request.FullName, request.Password, request.PhoneNumber, request.AdminRoleId));
+    if (result.Success)
+    {
+        await AdminGuard.WriteAuditAsync(dbContext, admin!, "ADMIN_CREATE_ADMIN_USER", "User", result.Data!.Id.ToString(),
+            null, new { request.Email, request.FullName, request.AdminRoleId }, AdminGuard.ClientIp(httpContext));
+    }
+    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+})
+.WithName("AdminCreateAdminUser")
+.WithSummary("Tạo tài khoản quản trị viên mới và gán vai trò Admin")
+.WithTags("Admin - Quản trị");
+
+app.MapPut("/api/admin/admin-users/{id:guid}", async (Guid id, UpdateAdminUserRequest request, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
+{
+    var (admin, error) = await AdminGuard.RequireSuperAdminAsync(httpContext, dbContext);
+    if (error != null) return error;
+    var result = await mediator.Send(new UpdateAdminUserCommand(id, admin!.Id, request.FullName, request.PhoneNumber, request.AdminRoleId, request.IsLocked));
+    if (result.Success)
+    {
+        await AdminGuard.WriteAuditAsync(dbContext, admin, "ADMIN_UPDATE_ADMIN_USER", "User", id.ToString(),
+            null, new { request.FullName, request.AdminRoleId, request.IsLocked }, AdminGuard.ClientIp(httpContext));
+    }
+    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+})
+.WithName("AdminUpdateAdminUser")
+.WithSummary("Cập nhật thông tin, vai trò hoặc khóa/mở khóa tài khoản quản trị viên")
+.WithTags("Admin - Quản trị");
+
 // --- Đánh giá sản phẩm (admin, đợt 16): chỉ SuperAdmin; xóa là xóa cứng ---
 app.MapGet("/api/admin/evaluations", async (Guid? productId, int? rating, string? search, int? page, int? pageSize, HttpContext httpContext, AppDbContext dbContext, IMediator mediator) =>
 {
@@ -1823,6 +1994,16 @@ public record UpdateMembershipConfigRequest(List<MembershipConfigItemDto> Tiers)
 public record ResolveReturnRequest(bool Approve, string? AdminNote);
 
 public record RecordRefundRequest(string TransactionCode);
+
+public record UpdateAccountRoleRequest(string Role);
+
+public record CreateAdminRoleRequest(string Code, string Name, string? Description, bool IsActive, Dictionary<string, List<string>>? Permissions);
+
+public record UpdateAdminRoleRequest(string Name, string? Description, bool IsActive, Dictionary<string, List<string>>? Permissions);
+
+public record CreateAdminUserRequest(string Email, string FullName, string Password, string? PhoneNumber, Guid AdminRoleId);
+
+public record UpdateAdminUserRequest(string FullName, string? PhoneNumber, Guid AdminRoleId, bool IsLocked);
 
 /// <summary>
 /// Upload ảnh admin (đợt redesign form admin): validate + đường dẫn thư mục uploads

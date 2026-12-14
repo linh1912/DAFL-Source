@@ -18,7 +18,7 @@ public static class ExtendedSchemaSync
     {
         typeof(PointTransaction), typeof(PromotionUsage), typeof(MembershipTierConfig),
         typeof(AuditLog), typeof(ReturnRequest), typeof(RefundRecord), typeof(PasswordResetCode),
-        typeof(NewsletterSubscription)
+        typeof(NewsletterSubscription), typeof(AdminRole)
     };
 
     private static readonly (Type Entity, string Property)[] NewColumns =
@@ -28,6 +28,7 @@ public static class ExtendedSchemaSync
         (typeof(User), nameof(User.TotalSpent12m)), (typeof(User), nameof(User.BirthDate)),
         (typeof(User), nameof(User.BirthDateChangedAt)), (typeof(User), nameof(User.DefaultPaymentMethod)),
         (typeof(User), nameof(User.AutoUsePoints)),
+        (typeof(User), nameof(User.AdminRoleId)),
         (typeof(Category), nameof(Category.IsActive)), (typeof(Category), nameof(Category.SortOrder)),
         (typeof(Category), nameof(Category.Slug)), (typeof(Category), nameof(Category.IconUrl)),
         (typeof(Product), nameof(Product.IsDeleted)), (typeof(Product), nameof(Product.ImagesJson)),

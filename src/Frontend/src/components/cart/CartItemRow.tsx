@@ -3,6 +3,7 @@ import { Plus, Minus, Trash2 } from 'lucide-react';
 import { CartItem } from '../../../../Shared/types';
 import { formatPrice } from '../../utils/formatters';
 import { shopNameFor } from '../../utils/shops';
+import { enhanceImageUrl, IMAGE_PLACEHOLDER } from '../../utils/images';
 
 export interface CartItemRowProps {
   item: CartItem;
@@ -62,9 +63,12 @@ export const CartItemRow: React.FC<CartItemRowProps> = ({
       data-testid={`cart-item-${productId}`}
     >
       <img
-        src={item.product.imageUrl}
+        src={enhanceImageUrl(item.product.imageUrl)}
         alt={item.product.name}
-        style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', marginRight: 12, flexShrink: 0 }}
+        onError={e => {
+          if (e.currentTarget.src !== IMAGE_PLACEHOLDER) e.currentTarget.src = IMAGE_PLACEHOLDER;
+        }}
+        style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', marginRight: 12, flexShrink: 0, background: '#FAF1F4' }}
       />
       <div className="cart-item-info">
         <div className="cart-item-name" data-testid={`cart-item-name-${productId}`}>

@@ -8,6 +8,7 @@ import { REQUIRED_MSG, duplicateFieldOf, formatDateTimeVN } from './formUtils';
 import { StatusSwitch } from './FormControls';
 import AdminProfilePage from './AdminProfilePage';
 import OrderDetailPage from './OrderDetailPage';
+import { AdminUsersSection, RoleFormPage, RolesListSection } from './RolesPages';
 import { AdminDashboard } from './Dashboard';
 import type { DashboardNavFilter, DashboardTab } from './Dashboard';
 import { PromoBreadcrumb, PromoDetailPage, PromoUsagesPage } from './PromoPages';
@@ -297,7 +298,7 @@ const PAGE_SIZE = 10;
 
 
 
-type Tab = 'dashboard' | 'orders' | 'products' | 'categories' | 'promotions' | 'customers' | 'reviews' | 'membership' | 'returns' | 'logs';
+type Tab = 'dashboard' | 'orders' | 'products' | 'categories' | 'promotions' | 'customers' | 'reviews' | 'membership' | 'returns' | 'admins' | 'roles' | 'logs';
 const NAV: Array<{ key: Tab; label: string; testid: string }> = [
   { key: 'dashboard', label: 'Tổng quan', testid: 'admin-nav-dashboard' },
   { key: 'orders', label: 'Đơn hàng', testid: 'admin-nav-orders' },
@@ -308,20 +309,19 @@ const NAV: Array<{ key: Tab; label: string; testid: string }> = [
   { key: 'reviews', label: 'Đánh giá', testid: 'admin-nav-reviews' },
   { key: 'membership', label: 'Hội viên', testid: 'admin-nav-membership' },
   { key: 'returns', label: 'Trả hàng', testid: 'admin-nav-returns' },
+  { key: 'admins', label: 'Quản trị viên', testid: 'admin-nav-admins' },
+  { key: 'roles', label: 'Vai trò & Phân quyền', testid: 'admin-nav-roles' },
   { key: 'logs', label: 'Nhật ký hệ thống', testid: 'admin-nav-logs' },
 ];
 /**
- * Nhóm menu sidebar — DẠNG DROPDOWN (Matthew chốt 22:18, đợt 21, ghi đè
- * menu phẳng đợt 18/20): Tổng quan đứng riêng trên cùng (không tiêu đề nhóm)
- * rồi tới 4 nhóm Bán hàng / Quản lý sản phẩm / Quản trị / Hệ thống. Tiêu đề
- * nhóm là <button> có chevron phải, bấm để thu/mở các mục con; trạng thái
- * mở/đóng từng nhóm nhớ qua localStorage 'dafl_admin_nav_groups'.
+ * Nhóm menu sidebar — DẠNG DROPDOWN:
+ * Tổng quan đứng riêng trên cùng rồi tới 4 nhóm Bán hàng / Quản lý sản phẩm / Quản trị / Hệ thống.
  */
 const NAV_GROUPS: Array<{ key: string; title: string; keys: Tab[] }> = [
   { key: 'sales', title: 'Bán hàng', keys: ['orders', 'returns', 'promotions'] },
   { key: 'products', title: 'Quản lý sản phẩm', keys: ['products', 'categories', 'reviews'] },
   { key: 'customers', title: 'Quản trị', keys: ['customers', 'membership'] },
-  { key: 'system', title: 'Hệ thống', keys: ['logs'] },
+  { key: 'system', title: 'Hệ thống', keys: ['admins', 'roles', 'logs'] },
 ];
 /** Nhóm chứa 1 tab (null với Tổng quan — đứng riêng, không thuộc nhóm nào). */
 const groupOfTab = (t: Tab): string | null =>
@@ -343,6 +343,8 @@ const TAB_META: Record<Tab, { title: string }> = {
   reviews: { title: 'Đánh giá' },
   membership: { title: 'Hội viên' },
   returns: { title: 'Trả hàng' },
+  admins: { title: 'Quản trị viên' },
+  roles: { title: 'Vai trò & Phân quyền' },
   logs: { title: 'Nhật ký hệ thống' },
 };
 
@@ -396,6 +398,10 @@ export default function AdminPage() {
   const isCustomerRoute = location.pathname.startsWith('/customers/');
   const isReturnRoute = location.pathname.startsWith('/returns/');
   const isReviewRoute = location.pathname.startsWith('/reviews/');
+  const isRolesFormRoute = location.pathname === '/roles/new' || /^\/roles\/[^/]+\/edit$/.test(location.pathname);
+  const isRolesListRoute = location.pathname === '/roles';
+  const isAdminsListRoute = location.pathname === '/admins';
+  const roleEditId = /^\/roles\/([^/]+)\/edit$/.exec(location.pathname)?.[1];
   const categorySubPage: 'list' | 'new' | 'detail' | 'edit' =
     !isCategoryRoute ? 'list'
     : location.pathname === '/categories/new' ? 'new'
@@ -411,7 +417,7 @@ export default function AdminPage() {
   const reviewId = isReviewRoute ? routeId : undefined;
   /** Đang ở 1 trong 4 trang con DM/KH/Trả/Đánh giá: ẩn pagehead chung +
    *  ẩn danh sách tab (tab state cũ vẫn giữ khi navigate từ danh sách). */
-  const onEntitySubPage = isCategoryRoute || isCustomerRoute || isReturnRoute || isReviewRoute;
+  const onEntitySubPage = isCategoryRoute || isCustomerRoute || isReturnRoute || isReviewRoute || isRolesFormRoute;
   const [profile, setProfile] = useState<AdminProfile | null>(null);
   // Tab mặc định: 'dashboard', trừ khi về từ trang chi tiết đơn
   // (navigate('/admin', { state: { tab: 'orders' } }) — xem effect dưới).
@@ -462,9 +468,9 @@ export default function AdminPage() {
   // theo dõi [tab, orderCode, isPromoRoute, isProductRoute, isCategoryRoute,
   // isCustomerRoute, isReturnRoute, isReviewRoute] thay vì
   // effectiveTab (khai báo sau).
-  const prevEffTabRef = useRef<Tab>(orderCode ? 'orders' : isPromoRoute ? 'promotions' : isProductRoute ? 'products' : isCategoryRoute ? 'categories' : isCustomerRoute ? 'customers' : isReturnRoute ? 'returns' : isReviewRoute ? 'reviews' : tab);
+  const prevEffTabRef = useRef<Tab>(orderCode ? 'orders' : isPromoRoute ? 'promotions' : isProductRoute ? 'products' : isCategoryRoute ? 'categories' : isCustomerRoute ? 'customers' : isReturnRoute ? 'returns' : isReviewRoute ? 'reviews' : (isRolesFormRoute || isRolesListRoute) ? 'roles' : isAdminsListRoute ? 'admins' : tab);
   useEffect(() => {
-    const eff: Tab = orderCode ? 'orders' : isPromoRoute ? 'promotions' : isProductRoute ? 'products' : isCategoryRoute ? 'categories' : isCustomerRoute ? 'customers' : isReturnRoute ? 'returns' : isReviewRoute ? 'reviews' : tab;
+    const eff: Tab = orderCode ? 'orders' : isPromoRoute ? 'promotions' : isProductRoute ? 'products' : isCategoryRoute ? 'categories' : isCustomerRoute ? 'customers' : isReturnRoute ? 'returns' : isReviewRoute ? 'reviews' : (isRolesFormRoute || isRolesListRoute) ? 'roles' : isAdminsListRoute ? 'admins' : tab;
     const prev = prevEffTabRef.current;
     prevEffTabRef.current = eff;
     if (prev === eff) return;
@@ -473,7 +479,7 @@ export default function AdminPage() {
     const next = { ...openGroups, [groupKey]: true };
     setOpenGroups(next);
     persistOpenGroups(next);
-  }, [tab, orderCode, isPromoRoute, isProductRoute, isCategoryRoute, isCustomerRoute, isReturnRoute, isReviewRoute]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, orderCode, isPromoRoute, isProductRoute, isCategoryRoute, isCustomerRoute, isRolesFormRoute, isRolesListRoute, isAdminsListRoute, isReturnRoute, isReviewRoute]); // eslint-disable-line react-hooks/exhaustive-deps
   // Hàng vừa lưu xong highlight 2 giây (class sa-row-highlight).
   const [highlightId, setHighlightId] = useState<string | null>(null);
   useEffect(() => {
@@ -2562,18 +2568,16 @@ export default function AdminPage() {
 
   const meta = profileView
     ? { title: 'Hồ sơ quản trị' }
-    : TAB_META[tab];
-  // Đợt 21: đang ở trang chi tiết đơn (/orders/:code) thì mục Đơn hàng active;
-  // đang ở trang con KM (/promotions/...) thì mục Khuyến mãi active;
-  // đang ở trang con SP (/products/...) thì mục Sản phẩm active;
-  // đang ở trang con DM/KH/Trả/Đánh giá thì mục tương ứng active.
-  const effectiveTab: Tab = orderCode ? 'orders' : isPromoRoute ? 'promotions' : isProductRoute ? 'products' : isCategoryRoute ? 'categories' : isCustomerRoute ? 'customers' : isReturnRoute ? 'returns' : isReviewRoute ? 'reviews' : tab;
-  // Đổi tab từ sidebar: đang ở trang chi tiết đơn hoặc trang con KM/SP/DM/KH/Trả/
-  // Đánh giá thì phải navigate về /admin (chỉ setTab không đổi route, trang con vẫn hiện) kèm state.tab.
+    : isRolesListRoute
+      ? { title: 'Vai trò & Phân quyền' }
+      : isAdminsListRoute
+        ? { title: 'Quản trị viên' }
+        : TAB_META[tab];
+  const effectiveTab: Tab = orderCode ? 'orders' : isPromoRoute ? 'promotions' : isProductRoute ? 'products' : isCategoryRoute ? 'categories' : isCustomerRoute ? 'customers' : isReturnRoute ? 'returns' : isReviewRoute ? 'reviews' : (isRolesFormRoute || isRolesListRoute) ? 'roles' : isAdminsListRoute ? 'admins' : tab;
   const goTab = (key: Tab) => {
     setProfileView(false);
     setSidebarOpen(false);
-    if (orderCode || isPromoRoute || isProductRoute || onEntitySubPage) navigate('/admin', { state: { tab: key } });
+    if (orderCode || isPromoRoute || isProductRoute || onEntitySubPage || isRolesListRoute || isAdminsListRoute) navigate('/admin', { state: { tab: key } });
     else setTab(key);
   };
   // Form nay là Drawer/Modal (đợt 18) nên KHÔNG thay thế nội dung tab nữa;
@@ -2691,6 +2695,14 @@ export default function AdminPage() {
                 onClick={() => { setSidebarUserMenuOpen(false); setProfilePwOpen(false); setProfileView(true); setSidebarOpen(false); }}
               >
                 Hồ sơ
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="admin-sidebar-user-menu-roles"
+                onClick={() => { setSidebarUserMenuOpen(false); setProfileView(false); setSidebarOpen(false); navigate('/roles'); }}
+              >
+                Vai trò &amp; Phân quyền
               </button>
               <button
                 type="button"
@@ -3138,7 +3150,7 @@ export default function AdminPage() {
                 initialPwOpen={profilePwOpen}
               />
             )}
-            {!profileView && !orderCode && !isProductRoute && !onEntitySubPage && tab === 'dashboard' && (
+            {!profileView && !orderCode && !isProductRoute && !onEntitySubPage && !isRolesListRoute && !isAdminsListRoute && tab === 'dashboard' && (
               <AdminDashboard
                 onNavigateTab={handleDashboardNavigate}
                 onOpenOrder={order => openOrderDetail(order.id, order.orderDisplayCode ?? `#${order.orderCode}`)}
@@ -3147,7 +3159,7 @@ export default function AdminPage() {
               />
             )}
 
-            {!profileView && !orderCode && tab === 'orders' && (
+            {!profileView && !orderCode && !isRolesFormRoute && !isRolesListRoute && !isAdminsListRoute && tab === 'orders' && (
               <section className="sa-list-section">
                 {/* Đợt 21 — danh sách đơn lọc client-side (xem loadOrders /
                   filteredOrders): toolbar không nút Tìm, dropdown nhóm trạng
@@ -3237,7 +3249,7 @@ export default function AdminPage() {
                 </div>
               </section>
             )}
-            {!profileView && !orderCode && !isProductRoute && tab === 'products' && (
+            {!profileView && !orderCode && !isProductRoute && !isRolesFormRoute && !isRolesListRoute && !isAdminsListRoute && tab === 'products' && (
               <section className="sa-list-section">
                 <div className="sa-list-card">
                   <PageToolbar
@@ -3344,7 +3356,7 @@ export default function AdminPage() {
                 </div>
               </section>
             )}
-            {!profileView && !orderCode && !onEntitySubPage && tab === 'categories' && (
+            {!profileView && !orderCode && !onEntitySubPage && !isRolesListRoute && !isAdminsListRoute && tab === 'categories' && (
               <section className="sa-list-section">
                 <div className="sa-list-card">
                   {/* Đợt 21 — tìm/lọc DM TỰ ĐỘNG: gõ là lọc (debounce 300ms,
@@ -3426,7 +3438,7 @@ export default function AdminPage() {
                 </div>
               </section>
             )}
-            {!profileView && !orderCode && tab === 'promotions' && promoSubPage === 'list' && (
+            {!profileView && !orderCode && !isRolesFormRoute && !isRolesListRoute && !isAdminsListRoute && tab === 'promotions' && promoSubPage === 'list' && (
               <section className="sa-list-section">
                 <div className="sa-list-card">
                   <PageToolbar
@@ -3563,7 +3575,28 @@ export default function AdminPage() {
                   ở trang riêng /promotions/:code/usages (icon History ở cột Thao tác). */}
               </section>
             )}
-            {!profileView && !orderCode && !onEntitySubPage && tab === 'customers' && (
+            {!profileView && !orderCode && isRolesFormRoute && (
+              <RoleFormPage
+                roleId={roleEditId}
+                onBack={() => navigate('/admin', { state: { tab: 'roles' } })}
+                onSaved={() => navigate('/admin', { state: { tab: 'roles' } })}
+                onSessionExpired={() => void showSessionExpired()}
+              />
+            )}
+            {!profileView && !orderCode && !onEntitySubPage && (isRolesListRoute || tab === 'roles') && (
+              <RolesListSection
+                onCreateRole={() => navigate('/roles/new')}
+                onEditRole={role => navigate(`/roles/${role.id}/edit`)}
+                onSessionExpired={() => void showSessionExpired()}
+              />
+            )}
+            {!profileView && !orderCode && !onEntitySubPage && (isAdminsListRoute || tab === 'admins') && (
+              <AdminUsersSection
+                currentAdminId={profile?.id}
+                onSessionExpired={() => void showSessionExpired()}
+              />
+            )}
+            {!profileView && !orderCode && !onEntitySubPage && !isRolesListRoute && !isAdminsListRoute && tab === 'customers' && (
               <section className="sa-list-section">
                 <div className="sa-list-card">
                   {/* Đợt 21 — tìm/lọc KH TỰ ĐỘNG: gõ là tìm (debounce 300ms,
@@ -3653,7 +3686,7 @@ export default function AdminPage() {
                 </div>
               </section>
             )}
-            {!profileView && !orderCode && !onEntitySubPage && tab === 'reviews' && (
+            {!profileView && !orderCode && !onEntitySubPage && !isRolesListRoute && !isAdminsListRoute && tab === 'reviews' && (
               <section className="sa-list-section" data-testid="admin-reviews-section">
                 <div className="sa-list-card">
                   {/* Đợt 21 — tìm/lọc đánh giá TỰ ĐỘNG: gõ là tìm (debounce
@@ -3722,7 +3755,7 @@ export default function AdminPage() {
                 </div>
               </section>
             )}
-            {!profileView && !orderCode && tab === 'membership' && (
+            {!profileView && !orderCode && !isRolesFormRoute && !isRolesListRoute && !isAdminsListRoute && tab === 'membership' && (
               <section className="sa-list-section">
                 <div className="sa-list-card">
                   <div className="sa-toolbar">
@@ -3790,7 +3823,7 @@ export default function AdminPage() {
                 </div>
               </section>
             )}
-            {!profileView && !orderCode && !onEntitySubPage && tab === 'returns' && (
+            {!profileView && !orderCode && !onEntitySubPage && !isRolesListRoute && !isAdminsListRoute && tab === 'returns' && (
               <section className="sa-list-section">
                 <div className="sa-list-card">
                   {/* Đợt 21 — tìm/lọc trả hàng TỰ ĐỘNG: gõ là lọc (debounce
@@ -3868,7 +3901,7 @@ export default function AdminPage() {
                 </div>
               </section>
             )}
-            {!profileView && !orderCode && tab === 'logs' && (
+            {!profileView && !orderCode && !isRolesFormRoute && !isRolesListRoute && !isAdminsListRoute && tab === 'logs' && (
               <section className="sa-list-section">
                 <div className="sa-list-card">
                   <PageToolbar

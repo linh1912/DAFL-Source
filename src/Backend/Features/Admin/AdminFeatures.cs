@@ -27,10 +27,19 @@ public class GetAdminDashboardQueryHandler : IRequestHandler<GetAdminDashboardQu
     private readonly AppDbContext _db;
     public GetAdminDashboardQueryHandler(AppDbContext db) => _db = db;
 
+    internal static DateTime ToUtcDayStart(DateTime dt) =>
+        new(dt.Year, dt.Month, dt.Day, 0, 0, 0, DateTimeKind.Utc);
+
+    internal static DateTime ToUtcDayEnd(DateTime dt) =>
+        new DateTime(dt.Year, dt.Month, dt.Day, 0, 0, 0, DateTimeKind.Utc).AddDays(1).AddTicks(-1);
+
+    internal static DateTime SpecifyUtc(DateTime dt) =>
+        dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+
     public async Task<ApiResponse<AdminDashboardDto>> Handle(GetAdminDashboardQuery request, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var today = now.Date;
+        var today = ToUtcDayStart(now);
         var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         // Doanh thu chỉ tính đơn đã trả / đang xử lý / đã giao — không tính đơn hủy/hết hạn/chờ thanh toán (§3).
         var revenueStatuses = new[] { OrderStatus.Paid, OrderStatus.Confirmed, OrderStatus.Preparing, OrderStatus.Shipping, OrderStatus.Delivered, OrderStatus.Completed };
@@ -74,21 +83,39 @@ public class GetRevenueReportQueryHandler : IRequestHandler<GetRevenueReportQuer
 
     public async Task<ApiResponse<RevenueReportDto>> Handle(GetRevenueReportQuery request, CancellationToken ct)
     {
-        var to = (request.To ?? DateTime.UtcNow).Date.AddDays(1).AddTicks(-1);
-        var from = (request.From ?? DateTime.UtcNow.AddDays(-30)).Date;
-        if (to < from) (from, to) = (to.Date, from.Date.AddDays(1).AddTicks(-1));
+        var to = GetAdminDashboardQueryHandler.ToUtcDayEnd(request.To ?? DateTime.UtcNow);
+        var from = GetAdminDashboardQueryHandler.ToUtcDayStart(request.From ?? DateTime.UtcNow.AddDays(-30));
+        if (to < from)
+        {
+            var prevTo = to;
+            from = GetAdminDashboardQueryHandler.ToUtcDayStart(prevTo);
+            to = GetAdminDashboardQueryHandler.ToUtcDayEnd(from);
+        }
         var revenueStatuses = new[] { OrderStatus.Paid, OrderStatus.Confirmed, OrderStatus.Preparing, OrderStatus.Shipping, OrderStatus.Delivered, OrderStatus.Completed };
 
         var orders = await _db.Orders.Where(o => o.CreatedAt >= from && o.CreatedAt <= to).ToListAsync(ct);
         var paidOrders = orders.Where(o => revenueStatuses.Contains(o.Status)).ToList();
         var byDay = paidOrders.GroupBy(o => o.CreatedAt.Date).OrderBy(g => g.Key)
             .Select(g => new DailyRevenueDto(g.Key, g.Sum(o => o.TotalAmount), g.Count())).ToList();
-        var topProducts = await _db.OrderItems
+        var topProductsRaw = await _db.OrderItems
+            .AsNoTracking()
             .Where(i => i.Order != null && revenueStatuses.Contains(i.Order.Status)
                 && i.Order.CreatedAt >= from && i.Order.CreatedAt <= to)
             .GroupBy(i => new { i.ProductId, i.ProductName })
-            .Select(g => new TopProductDto(g.Key.ProductId, g.Key.ProductName, g.Sum(i => i.Quantity), g.Sum(i => i.UnitPrice * i.Quantity)))
-            .OrderByDescending(x => x.Quantity).Take(10).ToListAsync(ct);
+            .Select(g => new
+            {
+                g.Key.ProductId,
+                g.Key.ProductName,
+                Quantity = g.Sum(i => i.Quantity),
+                Revenue = g.Sum(i => i.UnitPrice * i.Quantity)
+            })
+            .OrderByDescending(x => x.Quantity)
+            .Take(10)
+            .ToListAsync(ct);
+
+        var topProducts = topProductsRaw
+            .Select(x => new TopProductDto(x.ProductId, x.ProductName, x.Quantity, x.Revenue))
+            .ToList();
 
         var total = orders.Count;
         var cancelled = orders.Count(o => o.Status == OrderStatus.Cancelled);
@@ -105,7 +132,42 @@ public class GetRevenueReportQueryHandler : IRequestHandler<GetRevenueReportQuer
 
 public record AdminProductDto(Guid Id, string Name, string Slug, Guid CategoryId, string CategoryName,
     decimal Price, decimal? OriginalPrice, int Stock, int ReservedStock, bool IsActive, string ImageUrl, DateTime CreatedAt,
-    List<string> ImageUrls);
+    List<string> ImageUrls, double Rating = 0, int ReviewCount = 0, string Description = "");
+
+public record ListAdminProductsQuery(string? Search, Guid? CategoryId, bool? IsActive, int Page = 1, int PageSize = 20)
+    : IRequest<ApiResponse<List<AdminProductDto>>>;
+
+public class ListAdminProductsQueryHandler : IRequestHandler<ListAdminProductsQuery, ApiResponse<List<AdminProductDto>>>
+{
+    private readonly AppDbContext _db;
+    public ListAdminProductsQueryHandler(AppDbContext db) => _db = db;
+
+    public async Task<ApiResponse<List<AdminProductDto>>> Handle(ListAdminProductsQuery request, CancellationToken ct)
+    {
+        var query = _db.Products.AsNoTracking().Include(p => p.Category).Where(p => !p.IsDeleted).AsQueryable();
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var s = request.Search.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(s) || p.Slug.ToLower().Contains(s));
+        }
+        if (request.CategoryId.HasValue)
+            query = query.Where(p => p.CategoryId == request.CategoryId.Value);
+        if (request.IsActive.HasValue)
+            query = query.Where(p => p.IsActive == request.IsActive.Value);
+
+        var page = Math.Max(1, request.Page);
+        var pageSize = Math.Clamp(request.PageSize, 1, 100);
+        var products = await query
+            .OrderByDescending(p => p.CreatedAt)
+            .ThenBy(p => p.Name)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        var dtos = products.Select(p => CreateProductCommandHandler.ToDto(p, p.Category?.Name ?? string.Empty)).ToList();
+        return ApiResponse<List<AdminProductDto>>.Ok(dtos);
+    }
+}
 
 public record CreateProductCommand(
     string Name, Guid CategoryId, decimal Price, decimal? OriginalPrice, int Stock,
@@ -177,7 +239,8 @@ public class CreateProductCommandHandler : IRequestHandler<CreateProductCommand,
     public static AdminProductDto ToDto(Product p, string categoryName) => new(
         p.Id, p.Name, p.Slug, p.CategoryId, categoryName, p.Price, p.OriginalPrice,
         p.Stock, p.ReservedStock, p.IsActive, p.ImageUrl, p.CreatedAt,
-        GetProductDetailQueryHandler.ParseImages(p.ImagesJson, p.ImageUrl));
+        GetProductDetailQueryHandler.ParseImages(p.ImagesJson, p.ImageUrl),
+        p.Rating, p.ReviewCount, p.Description);
 
     public static string Slugify(string value)
     {
@@ -484,8 +547,16 @@ public class ListAuditLogQueryHandler : IRequestHandler<ListAuditLogQuery, ApiRe
         var query = _db.AuditLogs.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(request.Action)) query = query.Where(a => a.Action == request.Action.Trim());
         if (request.ActorId.HasValue) query = query.Where(a => a.ActorId == request.ActorId.Value);
-        if (request.From.HasValue) query = query.Where(a => a.CreatedAt >= request.From.Value);
-        if (request.To.HasValue) query = query.Where(a => a.CreatedAt <= request.To.Value);
+        if (request.From.HasValue)
+        {
+            var fromUtc = GetAdminDashboardQueryHandler.ToUtcDayStart(request.From.Value);
+            query = query.Where(a => a.CreatedAt >= fromUtc);
+        }
+        if (request.To.HasValue)
+        {
+            var toUtc = GetAdminDashboardQueryHandler.ToUtcDayEnd(request.To.Value);
+            query = query.Where(a => a.CreatedAt <= toUtc);
+        }
         var page = Math.Max(1, request.Page);
         var pageSize = Math.Clamp(request.PageSize, 1, 100);
         var logs = await query.OrderByDescending(a => a.CreatedAt)
@@ -493,5 +564,145 @@ public class ListAuditLogQueryHandler : IRequestHandler<ListAuditLogQuery, ApiRe
             .Select(a => new AuditLogDto(a.Id, a.ActorEmail, a.Action, a.EntityType, a.EntityId,
                 a.OldValueJson, a.NewValueJson, a.IpAddress, a.CreatedAt)).ToListAsync(ct);
         return ApiResponse<List<AuditLogDto>>.Ok(logs);
+    }
+}
+
+// ---------- Phân quyền quản trị (§3 & §6.6 SRS): 2 vai trò hệ thống SuperAdmin & Customer ----------
+
+public record AdminRoleDefinitionDto(
+    string Role,
+    string DisplayName,
+    string Description,
+    int AccountCount,
+    List<string> Permissions);
+
+public record AdminAccountRoleDto(
+    Guid Id,
+    string Email,
+    string FullName,
+    string? PhoneNumber,
+    string Role,
+    bool IsLocked,
+    DateTime CreatedAt,
+    DateTime? LastLoginAt);
+
+public record AdminPermissionsOverviewDto(
+    List<AdminRoleDefinitionDto> Roles,
+    List<AdminAccountRoleDto> Accounts,
+    Guid CurrentAdminId);
+
+public record GetAdminPermissionsQuery(Guid CurrentAdminId, string? RoleFilter, string? Search)
+    : IRequest<ApiResponse<AdminPermissionsOverviewDto>>;
+
+public class GetAdminPermissionsQueryHandler : IRequestHandler<GetAdminPermissionsQuery, ApiResponse<AdminPermissionsOverviewDto>>
+{
+    private readonly AppDbContext _db;
+    public GetAdminPermissionsQueryHandler(AppDbContext db) => _db = db;
+
+    public async Task<ApiResponse<AdminPermissionsOverviewDto>> Handle(GetAdminPermissionsQuery request, CancellationToken ct)
+    {
+        var allUsers = await _db.Users.AsNoTracking()
+            .OrderByDescending(u => u.Role == "SuperAdmin")
+            .ThenByDescending(u => u.CreatedAt)
+            .ToListAsync(ct);
+
+        var superAdminCount = allUsers.Count(u => u.Role == "SuperAdmin");
+        var customerCount = allUsers.Count(u => u.Role == "Customer");
+
+        var roles = new List<AdminRoleDefinitionDto>
+        {
+            new(
+                "SuperAdmin",
+                "Quản trị viên hệ thống (SuperAdmin)",
+                "Toàn quyền truy cập và vận hành khu vực quản trị DAFL Admin theo AdminGuard.RequireSuperAdminAsync.",
+                superAdminCount,
+                new List<string>
+                {
+                    "Xem Tổng quan & báo cáo doanh thu",
+                    "Quản lý Đơn hàng, Trả hàng & Hoàn tiền",
+                    "Quản lý Sản phẩm, Danh mục & Đánh giá",
+                    "Quản lý Khuyến mãi & cấu hình Hội viên",
+                    "Quản lý Khách hàng (xem hồ sơ, khóa/mở khóa tài khoản)",
+                    "Quản lý Tài khoản, Phân quyền & xem Nhật ký hệ thống"
+                }
+            ),
+            new(
+                "Customer",
+                "Khách hàng (Customer)",
+                "Quyền mua sắm trên Website khách hàng; bị chặn hoàn toàn khi truy cập /api/admin/* (HTTP 403).",
+                customerCount,
+                new List<string>
+                {
+                    "Xem Trang chủ, Danh sách & Chi tiết sản phẩm",
+                    "Quản lý Giỏ hàng, Đặt hàng & Thanh toán",
+                    "Theo dõi Đơn hàng, Hủy đơn & Yêu cầu trả hàng",
+                    "Quản lý Hồ sơ cá nhân, Địa chỉ, Điểm hội viên & Đánh giá"
+                }
+            )
+        };
+
+        var filtered = allUsers.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(request.RoleFilter))
+        {
+            var rf = request.RoleFilter.Trim();
+            filtered = filtered.Where(u => string.Equals(u.Role, rf, StringComparison.OrdinalIgnoreCase));
+        }
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var s = request.Search.Trim().ToLowerInvariant();
+            filtered = filtered.Where(u =>
+                u.Email.ToLowerInvariant().Contains(s)
+                || u.FullName.ToLowerInvariant().Contains(s)
+                || (u.PhoneNumber != null && u.PhoneNumber.Contains(s)));
+        }
+
+        var accounts = filtered.Select(u => new AdminAccountRoleDto(
+            u.Id, u.Email, u.FullName, u.PhoneNumber, u.Role, u.IsLocked, u.CreatedAt, u.LastLoginAt)).ToList();
+
+        return ApiResponse<AdminPermissionsOverviewDto>.Ok(
+            new AdminPermissionsOverviewDto(roles, accounts, request.CurrentAdminId));
+    }
+}
+
+public record UpdateAccountRoleCommand(Guid TargetUserId, Guid ActorAdminId, string NewRole)
+    : IRequest<ApiResponse<AdminAccountRoleDto>>;
+
+public class UpdateAccountRoleCommandHandler : IRequestHandler<UpdateAccountRoleCommand, ApiResponse<AdminAccountRoleDto>>
+{
+    private readonly AppDbContext _db;
+    public UpdateAccountRoleCommandHandler(AppDbContext db) => _db = db;
+
+    public async Task<ApiResponse<AdminAccountRoleDto>> Handle(UpdateAccountRoleCommand request, CancellationToken ct)
+    {
+        var role = request.NewRole?.Trim();
+        if (role is not ("SuperAdmin" or "Customer"))
+            return ApiResponse<AdminAccountRoleDto>.Fail("Vai trò không hợp lệ. Hệ thống chỉ hỗ trợ SuperAdmin và Customer.");
+
+        if (request.TargetUserId == request.ActorAdminId)
+            return ApiResponse<AdminAccountRoleDto>.Fail("Không thể tự thay đổi vai trò của tài khoản đang đăng nhập.");
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == request.TargetUserId, ct);
+        if (user == null)
+            return ApiResponse<AdminAccountRoleDto>.Fail("Không tìm thấy tài khoản.");
+
+        if (user.Role == role)
+            return ApiResponse<AdminAccountRoleDto>.Ok(new AdminAccountRoleDto(
+                user.Id, user.Email, user.FullName, user.PhoneNumber, user.Role, user.IsLocked, user.CreatedAt, user.LastLoginAt),
+                "Vai trò tài khoản không thay đổi.");
+
+        if (user.Role == "SuperAdmin" && role == "Customer")
+        {
+            var activeAdmins = await _db.Users.CountAsync(u => u.Role == "SuperAdmin" && !u.IsLocked, ct);
+            if (activeAdmins <= 1)
+                return ApiResponse<AdminAccountRoleDto>.Fail("Hệ thống phải giữ lại ít nhất 1 tài khoản SuperAdmin đang hoạt động.");
+        }
+
+        user.Role = role;
+        user.TokenVersion++; // Buộc đăng nhập lại để cập nhật quyền
+        await _db.SaveChangesAsync(ct);
+
+        return ApiResponse<AdminAccountRoleDto>.Ok(new AdminAccountRoleDto(
+            user.Id, user.Email, user.FullName, user.PhoneNumber, user.Role, user.IsLocked, user.CreatedAt, user.LastLoginAt),
+            $"Đã cập nhật vai trò tài khoản {user.Email} thành {role}.");
     }
 }

@@ -27,7 +27,7 @@ export const CategoryFilter: React.FC<CategoryFilterProps> = ({
   }, [categories, searchTerm]);
 
   return (
-    <section data-testid="category-filter-section">
+    <section data-testid="category-filter-section" className="dafl-category-filter">
       <div className="section-title category-section-title">
         <div className="category-title-left">
           <span>Danh mục mỹ phẩm ({categories.length})</span>
@@ -91,12 +91,11 @@ export const CategoryFilter: React.FC<CategoryFilterProps> = ({
             <button
               key={cat.id}
               className={`category-pill ${selectedCategory === cat.id ? 'active' : ''}`}
-              onClick={() => onSelectCategory(cat.id)}
+              onClick={() => onSelectCategory(selectedCategory === cat.id ? null : cat.id)}
               data-testid={`category-pill-${cat.id}`}
               title={cat.name}
             >
-              {cat.iconUrl && cat.iconUrl.length <= 4 ? <span aria-hidden>{cat.iconUrl}</span> : null}
-              {shortCategoryName(cat.name)}
+              <span>{shortCategoryName(cat.name)}</span>
             </button>
           ))}
         </div>
@@ -104,4 +103,3 @@ export const CategoryFilter: React.FC<CategoryFilterProps> = ({
     </section>
   );
 };
-

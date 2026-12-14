@@ -51,7 +51,7 @@ import {
 import { RotateCcw } from 'lucide-react';
 import { apiJson } from '../../../../Shared/utils/api';
 import { notifyHttpError } from './notify';
-import { Badge, EmptyState } from './shared';
+import { Badge, EmptyState, Pagination } from './shared';
 import './dashboard.css';
 
 // ---------- Hằng số ----------
@@ -69,6 +69,7 @@ const EXPIRING_PROMO_DAYS = 7;
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 const SESSION_KEY = 'dafl-admin-dashboard-range';
 const MAX_CUSTOM_DAYS = 365;
+const CHART_TABLE_PAGE_SIZE = 10;
 
 // ---------- Props (coordinator tích hợp vào AdminPage.tsx) ----------
 export type DashboardTab =
@@ -486,6 +487,7 @@ export function AdminDashboard(props: AdminDashboardProps) {
   const [customError, setCustomError] = useState<string | null>(null);
   const [chartMetric, setChartMetric] = useState<'revenue' | 'orders'>('revenue');
   const [showChartTable, setShowChartTable] = useState(false);
+  const [chartTablePage, setChartTablePage] = useState(1);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -757,6 +759,16 @@ export function AdminDashboard(props: AdminDashboardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revenue.data, range.from.getTime(), range.to.getTime(), prevRange.from.getTime(), prevRange.to.getTime(), bucketMode]);
   const chartHasData = chartPoints.some(p => p.revenue > 0 || p.orders > 0);
+  const chartTableTotalPages = Math.max(1, Math.ceil(chartPoints.length / CHART_TABLE_PAGE_SIZE));
+  const safeChartTablePage = Math.min(chartTablePage, chartTableTotalPages);
+  const pagedChartPoints = chartPoints.slice(
+    (safeChartTablePage - 1) * CHART_TABLE_PAGE_SIZE,
+    safeChartTablePage * CHART_TABLE_PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    setChartTablePage(1);
+  }, [range.from.getTime(), range.to.getTime(), bucketMode]);
 
   const recentOrders = (orders.data ?? []).slice(0, 8);
   const topProducts = (revenue.data?.current?.topProducts ?? []).slice(0, 5);
@@ -774,8 +786,12 @@ export function AdminDashboard(props: AdminDashboardProps) {
   const applyRangeKey = (key: RangeKey) => {
     setRangeKey(key);
     setCustomError(null);
-    if (key !== 'custom') setAppliedCustom(null);
-    else if (!appliedCustom) {
+    if (key !== 'custom') {
+      setAppliedCustom(null);
+      const nextRange = resolveRange(key, null);
+      setCustomFrom(isoDateLocal(nextRange.from));
+      setCustomTo(isoDateLocal(nextRange.to));
+    } else if (!appliedCustom) {
       // Mở picker với mặc định 30 ngày gần nhất.
       setCustomFrom(isoDateLocal(addDays(new Date(), -29)));
       setCustomTo(isoDateLocal(new Date()));
@@ -973,48 +989,46 @@ export function AdminDashboard(props: AdminDashboardProps) {
         </div>
       </div>
 
-      {rangeKey === 'custom' && (
-        <div className="db-custom" data-testid="admin-dashboard-custom-picker">
-          <label className="db-custom-field">
-            <span>Từ ngày</span>
-            <input
-              type="date"
-              value={customFrom}
-              max={todayIso}
-              onChange={e => setCustomFrom(e.target.value)}
-              data-testid="admin-dashboard-custom-from"
-              aria-label="Từ ngày (ngày/tháng/năm)"
-              aria-invalid={customError ? true : undefined}
-            />
-          </label>
-          <label className="db-custom-field">
-            <span>Đến ngày</span>
-            <input
-              type="date"
-              value={customTo}
-              max={todayIso}
-              onChange={e => setCustomTo(e.target.value)}
-              data-testid="admin-dashboard-custom-to"
-              aria-label="Đến ngày (ngày/tháng/năm)"
-              aria-invalid={customError ? true : undefined}
-            />
-          </label>
-          <button
-            type="button"
-            className="db-btn db-btn-primary"
-            onClick={applyCustom}
-            data-testid="admin-dashboard-custom-apply"
-          >
-            Áp dụng
-          </button>
-          {customError && (
-            <p className="db-field-error" role="alert" data-testid="admin-dashboard-custom-error">
-              {customError}
-            </p>
-          )}
-          <p className="db-custom-hint">Tối đa 365 ngày, không chọn ngày trong tương lai.</p>
-        </div>
-      )}
+      <div className="db-custom db-custom--inline" data-testid="admin-dashboard-custom-picker">
+        <label className="db-custom-field">
+          <span>Từ ngày</span>
+          <input
+            type="date"
+            value={customFrom}
+            max={todayIso}
+            onChange={e => setCustomFrom(e.target.value)}
+            data-testid="admin-dashboard-custom-from"
+            aria-label="Từ ngày (ngày/tháng/năm)"
+            aria-invalid={customError ? true : undefined}
+          />
+        </label>
+        <label className="db-custom-field">
+          <span>Đến ngày</span>
+          <input
+            type="date"
+            value={customTo}
+            max={todayIso}
+            onChange={e => setCustomTo(e.target.value)}
+            data-testid="admin-dashboard-custom-to"
+            aria-label="Đến ngày (ngày/tháng/năm)"
+            aria-invalid={customError ? true : undefined}
+          />
+        </label>
+        <button
+          type="button"
+          className="db-btn db-btn-primary"
+          onClick={applyCustom}
+          data-testid="admin-dashboard-custom-apply"
+        >
+          Áp dụng
+        </button>
+        {customError && (
+          <p className="db-field-error" role="alert" data-testid="admin-dashboard-custom-error">
+            {customError}
+          </p>
+        )}
+        <p className="db-custom-hint">Tối đa 365 ngày, không chọn ngày trong tương lai.</p>
+      </div>
 
       {/* ---------- 5 KPI ---------- */}
       <div className="db-kpis" aria-label="Chỉ số chính">
@@ -1163,7 +1177,7 @@ export function AdminDashboard(props: AdminDashboardProps) {
                 <AreaChart data={chartPoints} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="dbAreaFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#051c12" stopOpacity={0.16} />
+                      <stop offset="0%" stopColor="#051c12" stopOpacity={0.18} />
                       <stop offset="100%" stopColor="#051c12" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
@@ -1227,30 +1241,40 @@ export function AdminDashboard(props: AdminDashboardProps) {
             </div>
           )}
           {showChartTable && chartPoints.length > 0 && (
-            <div className="db-table-wrap">
-              <table className="db-table" data-testid="admin-dashboard-chart-table">
-                <thead>
-                  <tr>
-                    <th>{bucketMode === 'day' ? 'Ngày' : bucketMode === 'week' ? 'Tuần' : 'Tháng'}</th>
-                    <th className="db-num">Doanh thu kỳ này</th>
-                    <th className="db-num">Số đơn kỳ này</th>
-                    <th className="db-num">Doanh thu kỳ trước</th>
-                    <th className="db-num">Số đơn kỳ trước</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {chartPoints.map(p => (
-                    <tr key={p.key}>
-                      <td>{p.label}</td>
-                      <td className="db-num db-money">{formatMoney(p.revenue)}</td>
-                      <td className="db-num">{formatNumber(p.orders)}</td>
-                      <td className="db-num db-money">{formatMoney(p.prevRevenue)}</td>
-                      <td className="db-num">{formatNumber(p.prevOrders)}</td>
+            <>
+              <div className="db-table-wrap">
+                <table className="db-table" data-testid="admin-dashboard-chart-table">
+                  <thead>
+                    <tr>
+                      <th>{bucketMode === 'day' ? 'Ngày' : bucketMode === 'week' ? 'Tuần' : 'Tháng'}</th>
+                      <th className="db-num">Doanh thu kỳ này</th>
+                      <th className="db-num">Số đơn kỳ này</th>
+                      <th className="db-num">Doanh thu kỳ trước</th>
+                      <th className="db-num">Số đơn kỳ trước</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {pagedChartPoints.map(p => (
+                      <tr key={p.key}>
+                        <td>{p.label}</td>
+                        <td className="db-num db-money">{formatMoney(p.revenue)}</td>
+                        <td className="db-num">{formatNumber(p.orders)}</td>
+                        <td className="db-num db-money">{formatMoney(p.prevRevenue)}</td>
+                        <td className="db-num">{formatNumber(p.prevOrders)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                page={safeChartTablePage}
+                totalPages={chartTableTotalPages}
+                total={chartPoints.length}
+                pageSize={CHART_TABLE_PAGE_SIZE}
+                testid="admin-dashboard-chart-pagination"
+                onPage={setChartTablePage}
+              />
+            </>
           )}
           {ordersFallbackCapped && revenue.error && (
             <p className="db-note">Danh sách đơn trong kỳ vượt quá 100 đơn — số liệu dự phòng chỉ tính trên 100 đơn gần nhất.</p>

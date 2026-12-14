@@ -192,6 +192,11 @@ export interface UploadImageItem {
 let imageSeq = 0;
 const nextImageId = () => `img-${Date.now()}-${++imageSeq}`;
 
+export function isImageUrl(url?: string | null): boolean {
+  const s = (url ?? '').trim();
+  return /^(\/|https?:\/\/|data:image\/|blob:)/i.test(s);
+}
+
 export function imageItemFromUrl(url: string): UploadImageItem {
   return { id: nextImageId(), url, previewUrl: url, status: 'ready', progress: 100 };
 }
@@ -366,8 +371,17 @@ export function ImageUploader({ prefix, images, onChange, multiple, max }: Image
                 onChange(next);
               }}
             >
-              {it.previewUrl
-                ? <img src={it.previewUrl} alt={it.name ?? `Ảnh ${i + 1}`} className="sa-thumb-img" />
+              {it.previewUrl && isImageUrl(it.previewUrl)
+                ? (
+                  <img
+                    src={it.previewUrl}
+                    alt={it.name ?? `Ảnh ${i + 1}`}
+                    className="sa-thumb-img"
+                    onError={e => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                )
                 : <span className="sa-thumb-ph" aria-hidden="true"><Image size={24} strokeWidth={1.8} /></span>}
               {multiple && i === 0 && it.status === 'ready' && <span className="sa-thumb-main">Ảnh chính</span>}
               {it.status === 'uploading' && (

@@ -3,7 +3,8 @@ import {
   ShoppingBag, Sparkles, CheckCircle2, Clock,
   CreditCard, ShieldCheck, X, Plus, Minus,
   User as UserIcon, Bell, Star, Tag, LogOut, Check, RefreshCw, Package,
-  MapPin, Calendar, RotateCcw, Receipt, ArrowLeft, Copy, AlertCircle, Truck, FileText, Layers, Store
+  MapPin, Calendar, RotateCcw, Receipt, ArrowLeft, Copy, AlertCircle, Truck, FileText, Layers, Store,
+  Award, ArrowRight, Key
 } from 'lucide-react';
 import * as signalR from '@microsoft/signalr';
 import {
@@ -18,10 +19,12 @@ import { getProductDetailExtra } from './productDetailHelper';
 import { Header } from './components/common/Header';
 import { SiteFooter } from './components/common/SiteFooter';
 import { CategoryFilter } from './components/product/CategoryFilter';
+import { CatalogSection } from './components/product/CatalogSection';
 import { ProductCard } from './components/product/ProductCard';
 import { ProductGallery } from './components/product/ProductGallery';
 import { ReviewForm } from './components/product/ReviewForm';
-import { resolveGalleryImages } from './utils/images';
+import { PromotionsPage, AboutPage } from './components/common/BrandAndPromoPages';
+import { resolveGalleryImages, enhanceImageUrl, IMAGE_PLACEHOLDER } from './utils/images';
 import { timeAgoVi } from './utils/shops';
 import { CartDrawer } from './components/cart/CartDrawer';
 import { AuthModal, RegisterFormValues, RegisterFieldErrors, PasswordRuleList } from '../../Shared/components/auth/AuthModal';
@@ -37,6 +40,7 @@ import {
 import {
   Routes,
   Route,
+  Link,
   useNavigate,
   useParams,
   useLocation,
@@ -68,7 +72,7 @@ const HERO_SLIDES = [
     title: 'Mỹ phẩm chính hãng',
     sub: 'Son, serum, kem chống nắng chính hãng từ nhiều shop.',
     cta: 'Mua ngay',
-    image: 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&w=2000&h=1000&q=80',
+    image: '/images/hero-dafl.jpg',
   },
   {
     badge: 'FREESHIP ĐƠN TỪ 299K',
@@ -91,12 +95,12 @@ const HERO_SLIDES = [
  *  mỹ phẩm; BE đã seed đủ 6 danh mục này (DbInitializer: son-moi, cham-soc-da,
  *  trang-diem, nuoc-hoa, cham-soc-co-the, cham-soc-toc) nên bấm icon lọc đúng nhóm. */
 const COSMETIC_ICON_CATEGORIES = [
-  { slug: 'son-moi', label: 'Son môi', icon: '💄' },
-  { slug: 'cham-soc-da', label: 'Chăm sóc da', icon: '🧴' },
-  { slug: 'trang-diem', label: 'Trang điểm', icon: '💋' },
-  { slug: 'nuoc-hoa', label: 'Nước hoa', icon: '🌸' },
-  { slug: 'cham-soc-co-the', label: 'Chăm sóc cơ thể', icon: '🛁' },
-  { slug: 'cham-soc-toc', label: 'Chăm sóc tóc', icon: '💇' },
+  { slug: 'son-moi', label: 'Son môi', thumb: '/images/products/lipstick-velvet.jpg' },
+  { slug: 'cham-soc-da', label: 'Chăm sóc da', thumb: '/images/products/serum-hyalu.jpg' },
+  { slug: 'trang-diem', label: 'Trang điểm', thumb: '/images/products/cushion-compact.jpg' },
+  { slug: 'nuoc-hoa', label: 'Nước hoa', thumb: '/images/products/perfume-crystal.jpg' },
+  { slug: 'cham-soc-co-the', label: 'Chăm sóc cơ thể', thumb: '/images/products/cleanser-pump.jpg' },
+  { slug: 'cham-soc-toc', label: 'Chăm sóc tóc', thumb: '/images/products/hair-oil.jpg' },
 ];
 
 /** Dải thương hiệu mỹ phẩm nổi bật (chữ/logo text, không cần ảnh). */
@@ -211,11 +215,11 @@ export default function App() {
   const [priceFilterError, setPriceFilterError] = useState<string | null>(null);
   // Khoảng giá có sẵn: bấm 1 chạm là lọc luôn (đơn vị đồng).
   const PRICE_PRESETS: { label: string; from: string; to: string }[] = [
-    { label: 'Dưới 100K', from: '', to: '100000' },
-    { label: '100K – 300K', from: '100000', to: '300000' },
-    { label: '300K – 500K', from: '300000', to: '500000' },
-    { label: '500K – 1 triệu', from: '500000', to: '1000000' },
-    { label: 'Trên 1 triệu', from: '1000000', to: '' },
+    { label: 'Dưới 100.000đ', from: '', to: '100000' },
+    { label: '100.000đ – 300.000đ', from: '100000', to: '300000' },
+    { label: '300.000đ – 500.000đ', from: '300000', to: '500000' },
+    { label: '500.000đ – 1.000.000đ', from: '500000', to: '1000000' },
+    { label: 'Trên 1.000.000đ', from: '1000000', to: '' },
   ];
   const [activePricePreset, setActivePricePreset] = useState<number | null>(null);
   const [catalogPage, setCatalogPage] = useState(1);
@@ -245,6 +249,8 @@ export default function App() {
   const [productDetailLoading, setProductDetailLoading] = useState(false);
   const [productNotFound, setProductNotFound] = useState(false);
   const [detailQuantity, setDetailQuantity] = useState(1);
+  const [detailTab, setDetailTab] = useState<'desc' | 'ingredients' | 'policy'>('desc');
+  const [profileSection, setProfileSection] = useState<'info' | 'addresses' | 'password'>('info');
 
   // Cart State — giỏ hiển thị: khách = localStorage, đã đăng nhập = giỏ server (CN-06)
   const [cart, setCart] = useState<CartItem[]>(() => readGuestCart());
@@ -518,8 +524,15 @@ export default function App() {
     setPriceRange(prev => (prev.from === from && prev.to === to ? prev : { from, to }));
   };
 
-  // Bấm 1 khoảng giá có sẵn: điền luôn vào 2 ô Từ/Đến rồi áp dụng ngay.
+  // Bấm 1 khoảng giá có sẵn: bấm lại chính nó thì bỏ chọn; bấm mới thì điền 2 ô Từ/Đến và áp dụng ngay.
   const applyPricePreset = (index: number) => {
+    if (activePricePreset === index) {
+      setActivePricePreset(null);
+      setPriceFromText('');
+      setPriceToText('');
+      applyPriceFilterNow('', '');
+      return;
+    }
     const preset = PRICE_PRESETS[index];
     setPriceFromText(preset.from);
     setPriceToText(preset.to);
@@ -1906,23 +1919,23 @@ export default function App() {
 
   const goToCosmeticCategory = (slug: string) => {
     const id = resolveCosmeticCategoryId(slug);
-    if (id) setSelectedCategory(id);
+    if (!id) return;
+    setSelectedCategory(prev => (prev === id ? null : id));
     document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  /** Bán chạy: top sản phẩm theo rating rồi reviewCount (tối đa 8); còn lại là gợi ý. */
+  /** Bán chạy: top sản phẩm theo rating rồi reviewCount (tối đa 4); gợi ý tối đa 4. */
   const bestSellerProducts = [...products]
     .sort((a, b) => ((b.rating ?? 0) - (a.rating ?? 0)) || ((b.reviewCount ?? 0) - (a.reviewCount ?? 0)))
-    .slice(0, 8);
+    .slice(0, 4);
   const bestSellerIds = new Set(bestSellerProducts.map(p => p.id));
-  const suggestedProducts = products.filter(p => !bestSellerIds.has(p.id));
+  const suggestedProducts = products.filter(p => !bestSellerIds.has(p.id)).slice(0, 4);
 
-  /** Flash Sale: sản phẩm đang giảm giá mạnh nhất (OriginalPrice > Price), xếp theo
-   *  % giảm, tối đa 8. Lấy từ danh sách sản phẩm đã tải ở trang chủ. */
+  /** Flash Sale: sản phẩm đang giảm giá mạnh nhất (OriginalPrice > Price), tối đa 4. */
   const flashSaleProducts = [...products]
     .filter(p => (p.originalPrice ?? 0) > p.price)
     .sort((a, b) => (((b.originalPrice ?? 0) - b.price) / (b.originalPrice ?? 1)) - (((a.originalPrice ?? 0) - a.price) / (a.originalPrice ?? 1)))
-    .slice(0, 8);
+    .slice(0, 4);
   /** Thời gian còn lại tới 23:59:59 hôm nay (định dạng HH:MM:SS). */
   const flashSaleEnd = new Date(flashNow);
   flashSaleEnd.setHours(23, 59, 59, 999);
@@ -1972,6 +1985,11 @@ export default function App() {
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
           onNavigate={navigateTo}
+          onNavigatePath={(path) => {
+            navigate(path);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          activePath={location.pathname}
           theme={theme}
           onToggleTheme={toggleTheme}
           unreadCount={unreadCount}
@@ -2017,7 +2035,7 @@ export default function App() {
                     />
                     <div className="hero-text-box">
                       <div className="hero-top-badge">
-                        <Sparkles size={14} color="#ffd900" />
+                        <Sparkles size={14} color="var(--primary)" />
                         <span>{slide.badge}</span>
                       </div>
                       <h1 className="hero-title">{slide.title}</h1>
@@ -2066,248 +2084,77 @@ export default function App() {
                 </button>
               </section>
 
-              {/* Dải tin cậy — 4 ý ngắn */}
-              <section className="trust-strip" aria-label="Cam kết mua sắm">
-                <span><ShieldCheck size={16} /> Chính hãng 100%</span>
-                <span><Truck size={16} /> Freeship đơn từ 299K</span>
-                <span><RotateCcw size={16} /> Đổi trả 30 ngày</span>
-                <span><CreditCard size={16} /> PayOS &amp; COD</span>
-              </section>
-
-              {/* Hàng icon danh mục mỹ phẩm (kiểu Cocolux) — ngay dưới banner */}
+              {/* Hàng 6 danh mục mỹ phẩm nổi bật — ảnh studio tối giản */}
               <section className="category-icon-row" data-testid="category-icon-row" aria-label="Danh mục mỹ phẩm">
                 {COSMETIC_ICON_CATEGORIES.map(item => {
                   const matched = categories.find(c => c.slug === item.slug);
+                  const isActive = matched ? selectedCategory === matched.id : false;
                   return (
                     <button
                       key={item.slug}
                       type="button"
-                      className="category-icon-btn"
+                      className={`category-icon-btn ${isActive ? 'active' : ''}`}
                       data-testid={`category-icon-${item.slug}`}
+                      aria-pressed={isActive}
                       onClick={() => goToCosmeticCategory(item.slug)}
                     >
-                      <span className="category-icon-emoji" aria-hidden="true">{item.icon}</span>
+                      <span className="category-thumb-wrap" aria-hidden="true">
+                        <img
+                          src={item.thumb}
+                          alt=""
+                          className="category-thumb-img"
+                          onError={e => {
+                            if (e.currentTarget.src !== IMAGE_PLACEHOLDER) e.currentTarget.src = IMAGE_PLACEHOLDER;
+                          }}
+                        />
+                      </span>
                       <span>{matched?.name ?? item.label}</span>
                     </button>
                   );
                 })}
               </section>
 
-              {/* Dải thương hiệu mỹ phẩm nổi bật */}
-              <section className="brand-strip" data-testid="brand-strip" aria-label="Thương hiệu nổi bật">
-                <span className="brand-strip-label">Thương hiệu nổi bật</span>
-                <ul className="brand-strip-list">
-                  {FEATURED_BRANDS.map(brand => (
-                    <li key={brand} className="brand-strip-item">{brand}</li>
-                  ))}
-                </ul>
-              </section>
-
-              {/* Categories Filter Bar */}
-              <CategoryFilter
-                categories={categories}
-                selectedCategory={selectedCategory}
-                onSelectCategory={setSelectedCategory}
-              />
-
-              <div className="shop-layout">
-                <aside className="shop-sidebar" aria-label="Bộ lọc sản phẩm">
-                  <div className="filter-panel">
-                    <div className="filter-group">
-                      <h3>Khoảng giá</h3>
-                      <div className="price-presets" data-testid="price-presets">
-                        {PRICE_PRESETS.map((preset, index) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            className={`price-preset-btn${activePricePreset === index ? ' active' : ''}`}
-                            onClick={() => applyPricePreset(index)}
-                            data-testid={`price-preset-${index}`}
-                            aria-pressed={activePricePreset === index}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="price-range-inputs">
-                        <input
-                          className="form-input"
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="Từ (đ)"
-                          value={priceFromText}
-                          onChange={e => { setPriceFromText(e.target.value); setActivePricePreset(null); }}
-                          data-testid="price-from-input"
-                          aria-label="Giá từ"
-                        />
-                        <span className="price-range-sep">—</span>
-                        <input
-                          className="form-input"
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="Đến (đ)"
-                          value={priceToText}
-                          onChange={e => { setPriceToText(e.target.value); setActivePricePreset(null); }}
-                          data-testid="price-to-input"
-                          aria-label="Giá đến"
-                        />
-                      </div>
-                      {priceFilterError && (
-                        <div data-testid="price-filter-error" className="filter-error">
-                          {priceFilterError}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-secondary price-apply-btn"
-                        onClick={() => applyPriceFilterNow()}
-                        data-testid="price-apply-btn"
-                      >
-                        Áp dụng
-                      </button>
-                    </div>
-
-                    <div className="filter-group">
-                      <h3>Loại sản phẩm</h3>
-                      <button
-                        type="button"
-                        className={`filter-link ${selectedCategory === null ? 'active' : ''}`}
-                        onClick={() => setSelectedCategory(null)}
-                      >
-                        Tất cả sản phẩm
-                      </button>
-                      {categories.map(category => (
-                        <button
-                          key={category.id}
-                          type="button"
-                          className={`filter-link ${selectedCategory === category.id ? 'active' : ''}`}
-                          onClick={() => setSelectedCategory(category.id)}
-                        >
-                          {category.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </aside>
-
-                {/* Products Grid */}
-                <section id="products-section" className="shop-main">
-                  <div className="shop-section-header">
-                    <h2>
-                      {selectedCategory ? (categories.find(c => c.id === selectedCategory)?.name || 'Danh mục sản phẩm') : 'Tất cả sản phẩm'}
-                    </h2>
-                    <div className="catalog-toolbar">
-                      <span className="product-count-badge" data-testid="catalog-result-count">
-                        <Package size={14} color="var(--primary)" />
-                        <span>
-                          {catalogKnownTotal !== null
-                            ? `Hiển thị ${products.length} / ${catalogKnownTotal} sản phẩm`
-                            : `Hiển thị ${products.length} sản phẩm`}
-                          {catalogPage > 1 ? ` • Trang ${catalogPage}` : ''}
-                        </span>
-                      </span>
-                      <label className="sort-label">
-                        Sắp xếp:
-                        <select
-                          className="form-input sort-select"
-                          value={sortOrder}
-                          onChange={e => setSortOrder(e.target.value as typeof sortOrder)}
-                          data-testid="sort-select"
-                        >
-                          <option value="newest">Mới nhất</option>
-                          <option value="price-asc">Giá tăng dần</option>
-                          <option value="price-desc">Giá giảm dần</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
-
-                  {loading ? (
-                    <div className="products-skeleton" data-testid="catalog-skeleton" aria-label="Đang tải sản phẩm">
-                      {Array.from({ length: 8 }).map((_, i) => (
-                        <div key={i} className="skeleton-card">
-                          <div className="skeleton-img" />
-                          <div className="skeleton-line short" />
-                          <div className="skeleton-line" />
-                          <div className="skeleton-line price" />
-                        </div>
-                      ))}
-                    </div>
-                  ) : products.length === 0 ? (
-                    <div className="shop-empty-state" data-testid="catalog-empty-state">
-                      <p>Không tìm thấy sản phẩm phù hợp</p>
-                      <button type="button" className="btn btn-primary" onClick={clearCatalogFilters} data-testid="clear-filters-btn">
-                        Xóa bộ lọc
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="products-grid">
-                        {products.map(product => (
-                          <ProductCard
-                            key={product.id}
-                            product={product}
-                            onOpenDetail={openProductDetail}
-                            onAddToCart={addToCart}
-                          />
-                        ))}
-                      </div>
-
-                      {/* Phân trang server 12/trang (CN-04.4) — giữ nguyên bộ lọc khi chuyển trang */}
-                      <nav className="catalog-pagination" data-testid="catalog-pagination" aria-label="Phân trang sản phẩm">
-                        <button
-                          type="button"
-                          className="btn btn-secondary pagination-btn"
-                          disabled={catalogPage <= 1}
-                          onClick={() => setCatalogPage(p => Math.max(1, p - 1))}
-                          data-testid="pagination-prev-btn"
-                        >
-                          ← Trang trước
-                        </button>
-                        {Array.from({ length: catalogPage }, (_, i) => i + 1).map(n => (
-                          <button
-                            key={n}
-                            type="button"
-                            className={`btn pagination-page-btn ${n === catalogPage ? 'btn-primary' : 'btn-secondary'}`}
-                            onClick={() => setCatalogPage(n)}
-                            data-testid={`pagination-page-${n}`}
-                          >
-                            {n}
-                          </button>
-                        ))}
-                        {catalogHasNext && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary pagination-page-btn"
-                            onClick={() => setCatalogPage(catalogPage + 1)}
-                            data-testid={`pagination-page-${catalogPage + 1}`}
-                          >
-                            {catalogPage + 1}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn-secondary pagination-btn"
-                          disabled={!catalogHasNext}
-                          onClick={() => setCatalogPage(p => p + 1)}
-                          data-testid="pagination-next-btn"
-                        >
-                          Trang sau →
-                        </button>
-                      </nav>
-                    </>
-                  )}
-                </section>
+              {/* Khu vực sản phẩm chính — Bố cục 2 cột: Bộ lọc cột trái + Lưới sản phẩm bên phải */}
+              <div style={{ marginBottom: 32 }}>
+                <CatalogSection
+                  categories={categories}
+                  selectedCategory={selectedCategory}
+                  onSelectCategory={setSelectedCategory}
+                  products={products}
+                  loading={loading}
+                  sortOrder={sortOrder}
+                  onSortChange={setSortOrder}
+                  pricePresets={PRICE_PRESETS}
+                  activePricePreset={activePricePreset}
+                  onApplyPricePreset={applyPricePreset}
+                  priceFromText={priceFromText}
+                  onPriceFromChange={val => { setPriceFromText(val); setActivePricePreset(null); }}
+                  priceToText={priceToText}
+                  onPriceToChange={val => { setPriceToText(val); setActivePricePreset(null); }}
+                  priceFilterError={priceFilterError}
+                  onApplyPriceFilter={() => applyPriceFilterNow()}
+                  onClearFilters={clearCatalogFilters}
+                  catalogPage={catalogPage}
+                  catalogHasNext={catalogHasNext}
+                  catalogKnownTotal={catalogKnownTotal}
+                  onPageChange={setCatalogPage}
+                  onOpenDetail={openProductDetail}
+                  onAddToCart={addToCart}
+                  onViewAll={() => {
+                    navigate('/products');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                />
               </div>
 
-              {/* Flash Sale — ngay dưới banner, trước mục Bán chạy; chỉ khi có SP đang giảm giá */}
+              {/* Flash Sale — 4 sản phẩm nổi bật */}
               {selectedCategory === null && flashSaleProducts.length > 0 && (
                 <section className="flash-sale-section" data-testid="flash-sale-section" aria-label="Flash Sale">
                   <div className="shop-strip-header">
-                    <h2>⚡ Flash Sale</h2>
+                    <h2>Ưu đãi trong ngày</h2>
                     <span>
-                      Kết thúc trong&nbsp;
-                      <strong data-testid="flash-sale-countdown" style={{ color: '#d81b60', fontSize: '1.15rem' }}>{flashCountdown}</strong>
+                      Kết thúc sau&nbsp;
+                      <strong data-testid="flash-sale-countdown" style={{ color: 'var(--dafl-rose)', fontSize: '1.05rem' }}>{flashCountdown}</strong>
                     </span>
                   </div>
                   <div className="products-grid">
@@ -2320,13 +2167,13 @@ export default function App() {
                 </section>
               )}
 
-              {/* Bán chạy + Gợi ý cho bạn — chỉ khi xem tất cả sản phẩm */}
+              {/* Bán chạy + Gợi ý cho bạn — mỗi khung 4 sản phẩm tinh gọn */}
               {selectedCategory === null && products.length > 0 && (
                 <>
                   <section className="best-seller-section" data-testid="best-seller-section" aria-label="Bán chạy">
                     <div className="shop-strip-header">
                       <h2>Bán chạy</h2>
-                      <span>Được mua nhiều nhất tuần này</span>
+                      <span>Được lựa chọn nhiều tuần này</span>
                     </div>
                     <div className="products-grid">
                       {bestSellerProducts.map(product => renderSectionCard(product, '-best'))}
@@ -2336,7 +2183,7 @@ export default function App() {
                     <section className="suggested-section" data-testid="suggested-section" aria-label="Gợi ý cho bạn">
                       <div className="shop-strip-header">
                         <h2>Gợi ý cho bạn</h2>
-                        <span>Có thể bạn sẽ thích</span>
+                        <span>Có thể phù hợp với chu trình dưỡng da của bạn</span>
                       </div>
                       <div className="products-grid">
                         {suggestedProducts.map(product => renderSectionCard(product, '-suggest'))}
@@ -2346,37 +2193,121 @@ export default function App() {
                 </>
               )}
 
-              {/* Gian hàng mỹ phẩm nổi bật */}
-              <section className="shop-strip" aria-label="Gian hàng nổi bật">
-                <div className="shop-strip-header">
-                  <h2>Gian hàng nổi bật</h2>
-                  <span>Nhiều shop mỹ phẩm chính hãng trên một sàn</span>
+              {/* Khung giới thiệu thương hiệu kiểu editorial gọn gàng, không lặp box hồng AI */}
+              <section className="home-editorial-band" aria-label="Câu chuyện DAFL">
+                <div className="home-editorial-media">
+                  <img src="/images/about-story.jpg" alt="Không gian mỹ phẩm DAFL" className="home-editorial-img" />
                 </div>
-                <div className="shop-strip-row">
-                  {FEATURED_SHOPS.map(shop => (
-                    <button
-                      key={shop.slug}
-                      type="button"
-                      className="shop-card"
-                      data-testid={`shop-card-${shop.slug}`}
-                      onClick={() => {
-                        // Gian hàng nổi bật → hiện tất cả mỹ phẩm (bỏ lọc danh mục).
-                        setSelectedCategory(null);
-                        document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                    >
-                      <span className="shop-card-icon"><Store size={20} /></span>
-                      <strong>{shop.name}</strong>
-                      <span className="shop-card-meta">
-                        <Star size={12} fill="#f5a623" color="#f5a623" /> {shop.rating} • {shop.sold}
-                      </span>
-                      <span className="shop-card-tag">{shop.tag}</span>
-                    </button>
-                  ))}
+                <div className="home-editorial-copy">
+                  <span className="home-editorial-kicker">DAFL BEAUTY &amp; CARE</span>
+                  <h2>Chăm sóc vẻ đẹp tự nhiên mỗi ngày</h2>
+                  <p>
+                    Tuyển chọn những dòng mỹ phẩm chăm sóc da, trang điểm và nước hoa được ưa chuộng với thông tin rõ ràng,
+                    tồn kho cập nhật trực tiếp và quy trình đặt hàng thuận tiện trên toàn quốc.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn home-editorial-btn"
+                    onClick={() => {
+                      navigate('/about');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  >
+                    Tìm hiểu về DAFL <ArrowRight size={16} />
+                  </button>
                 </div>
               </section>
             </>
           }
+        />
+
+        {/* ============================================================== */}
+        {/* ROUTE VIEW: PRODUCTS CATALOG (/products) — SRS §5.2 */}
+        {/* ============================================================== */}
+        <Route
+          path="/products"
+          element={
+            <section className="products-page" data-testid="products-page">
+              <nav className="dafl-breadcrumb" aria-label="Đường dẫn">
+                <Link to="/">Trang chủ</Link>
+                <span>/</span>
+                <span aria-current="page">
+                  {selectedCategory ? (categories.find(c => c.id === selectedCategory)?.name || 'Sản phẩm') : 'Sản phẩm'}
+                </span>
+              </nav>
+
+              <div className="catalog-hero-banner">
+                <div>
+                  <span className="brand-story-badge">BỘ SƯU TẬP MỸ PHẨM</span>
+                  <h1>
+                    {selectedCategory
+                      ? (categories.find(c => c.id === selectedCategory)?.name || 'Danh mục sản phẩm')
+                      : 'Tất cả sản phẩm làm đẹp'}
+                  </h1>
+                  <p>Làn da khỏe đẹp, rạng rỡ mỗi ngày cùng sản phẩm chính hãng từ DAFL.</p>
+                </div>
+              </div>
+
+              <CategoryFilter
+                categories={categories}
+                selectedCategory={selectedCategory}
+                onSelectCategory={setSelectedCategory}
+              />
+
+              <CatalogSection
+                categories={categories}
+                selectedCategory={selectedCategory}
+                onSelectCategory={setSelectedCategory}
+                products={products}
+                loading={loading}
+                sortOrder={sortOrder}
+                onSortChange={setSortOrder}
+                pricePresets={PRICE_PRESETS}
+                activePricePreset={activePricePreset}
+                onApplyPricePreset={applyPricePreset}
+                priceFromText={priceFromText}
+                onPriceFromChange={val => { setPriceFromText(val); setActivePricePreset(null); }}
+                priceToText={priceToText}
+                onPriceToChange={val => { setPriceToText(val); setActivePricePreset(null); }}
+                priceFilterError={priceFilterError}
+                onApplyPriceFilter={() => applyPriceFilterNow()}
+                onClearFilters={clearCatalogFilters}
+                catalogPage={catalogPage}
+                catalogHasNext={catalogHasNext}
+                catalogKnownTotal={catalogKnownTotal}
+                onPageChange={setCatalogPage}
+                onOpenDetail={openProductDetail}
+                onAddToCart={addToCart}
+                showListToggle={true}
+                showStockFilter={true}
+              />
+            </section>
+          }
+        />
+
+        {/* ============================================================== */}
+        {/* ROUTE VIEW: PROMOTIONS (/promotions) & ABOUT (/about) */}
+        {/* ============================================================== */}
+        <Route
+          path="/promotions"
+          element={
+            <PromotionsPage
+              vouchers={vouchers}
+              products={products}
+              onCopyCode={(code) => {
+                navigator.clipboard?.writeText(code);
+                showToast('Đã sao chép mã', `Mã giảm giá ${code} đã sẵn sàng sử dụng tại giỏ hàng.`, 'Promotion');
+              }}
+              onOpenDetail={openProductDetail}
+              onAddToCart={addToCart}
+              onGoShop={() => navigate('/products')}
+            />
+          }
+        />
+
+        <Route
+          path="/about"
+          element={<AboutPage onExploreProducts={() => navigate('/products')} />}
         />
 
         {/* ============================================================== */}
@@ -2495,86 +2426,79 @@ export default function App() {
                         const label = orderStatusLabelOf(order);
                         const displayCode = order.orderDisplayCode || `#${order.orderCode}`;
                         return (
-                          <div key={order.id} className="order-card" data-testid={`order-item-${displayCode}`}>
-                            <div className="order-card-header">
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                <span style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--text-main)' }}>
-                                  Mã đơn: {displayCode}
+                          <div key={order.id} className="order-card order-card-compact" data-testid={`order-item-${displayCode}`}>
+                            <div className="order-card-summary-row">
+                              <div className="order-summary-left">
+                                <span className="order-code-text">
+                                  {displayCode}
+                                </span>
+                                <span className="order-date-text">
+                                  {new Date(order.createdAt).toLocaleDateString('vi-VN')}
                                 </span>
                                 <span className={`order-status-badge ${order.status.toLowerCase()}`}>
                                   {label}
                                 </span>
                               </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                  <Calendar size={14} /> {new Date(order.createdAt).toLocaleString('vi-VN')}
-                                </span>
+
+                              <div className="order-summary-right">
+                                <strong className="order-total-amount">{formatPrice(order.totalAmount)}</strong>
+                                <div className="order-summary-actions">
+                                  {label === 'Chờ thanh toán' && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary order-action-btn"
+                                      onClick={() => navigate(`/payment/${order.orderCode}`)}
+                                    >
+                                      <CreditCard size={14} /> Thanh toán ngay
+                                    </button>
+                                  )}
+                                  {(order.status === 'Paid' || order.status === 'Delivered' || order.status === 'Completed' || order.status === 'Cancelled') && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary order-action-btn"
+                                      onClick={() => handleReorder(order)}
+                                    >
+                                      <RotateCcw size={13} /> Mua lại
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="order-detail-pill-btn"
+                                    onClick={() => openOrderDetail(order)}
+                                    data-testid={`order-detail-btn-${displayCode}`}
+                                  >
+                                    Xem chi tiết →
+                                  </button>
+                                </div>
                               </div>
                             </div>
 
-                            <div className="order-items-list">
-                              {order.items && order.items.slice(0, 3).map(item => (
-                                <div key={item.id} className="order-item-row">
+                            <div className="order-thumbs-strip">
+                              {order.items && order.items.slice(0, 5).map(item => (
+                                <div
+                                  key={item.id}
+                                  className="order-thumb-item"
+                                  title={`${item.productName} (x${item.quantity})`}
+                                  onClick={() => openOrderDetail(order)}
+                                >
                                   <img
-                                    src={item.productImageUrl || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80'}
+                                    src={enhanceImageUrl(item.productImageUrl)}
                                     alt={item.productName}
-                                    className="order-item-img"
+                                    className="order-thumb-img"
+                                    onError={e => {
+                                      if (e.currentTarget.src !== IMAGE_PLACEHOLDER) e.currentTarget.src = IMAGE_PLACEHOLDER;
+                                    }}
                                   />
-                                  <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: 4 }}>
-                                      {item.productName}
-                                    </div>
-                                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                                      Số lượng: x{item.quantity} • Đơn giá: {formatPrice(item.unitPrice)}
-                                    </div>
-                                  </div>
-                                  <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>
-                                    {formatPrice(item.unitPrice * item.quantity)}
-                                  </div>
+                                  {item.quantity > 1 && (
+                                    <span className="order-thumb-qty">x{item.quantity}</span>
+                                  )}
                                 </div>
                               ))}
-                              {order.items && order.items.length > 3 && (
-                                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', padding: '4px 0' }}>
-                                  … và {order.items.length - 3} sản phẩm khác
-                                </div>
+                              {order.items && order.items.length > 5 && (
+                                <span className="order-thumbs-more">
+                                  +{order.items.length - 5}
+                                </span>
                               )}
-                            </div>
-
-                            <div className="order-footer-actions">
-                              <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                Tổng giá trị đơn: <strong style={{ color: '#d81b60', fontSize: '1.15rem' }}>{formatPrice(order.totalAmount)}</strong>
-                              </div>
-                              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                {label === 'Chờ thanh toán' && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-primary"
-                                    style={{ padding: '8px 16px', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    onClick={() => navigate(`/payment/${order.orderCode}`)}
-                                  >
-                                    <CreditCard size={15} /> Thanh toán ngay
-                                  </button>
-                                )}
-                                {(order.status === 'Paid' || order.status === 'Delivered' || order.status === 'Completed' || order.status === 'Cancelled') && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-secondary"
-                                    style={{ padding: '8px 16px', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    onClick={() => handleReorder(order)}
-                                  >
-                                    <RotateCcw size={14} /> Mua lại
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  className="btn btn-secondary"
-                                  style={{ padding: '8px 16px', fontSize: '0.85rem' }}
-                                  onClick={() => openOrderDetail(order)}
-                                  data-testid={`order-detail-btn-${displayCode}`}
-                                >
-                                  Xem chi tiết
-                                </button>
-                              </div>
                             </div>
                           </div>
                         );
@@ -2849,7 +2773,12 @@ export default function App() {
               <Navigate to="/login" replace />
             ) : (
               <section className="profile-page">
-                <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                <nav className="dafl-breadcrumb" aria-label="Đường dẫn">
+                  <Link to="/">Trang chủ</Link>
+                  <span>/</span>
+                  <span aria-current="page">Tài khoản của tôi</span>
+                </nav>
+                <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <button
@@ -2865,25 +2794,71 @@ export default function App() {
                       </h1>
                     </div>
                   </div>
-
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => navigateTo('orders')}
-                    style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6 }}
-                  >
-                    <Package size={15} /> Xem đơn hàng của tôi ({orderHistory.length})
-                  </button>
                 </div>
 
-                <div className="profile-card">
+                <div className="profile-shell">
+                  <aside className="profile-sidebar" aria-label="Menu tài khoản">
+                    <div className="profile-sidebar-title">Tài khoản của tôi</div>
+                    <div className="profile-nav-list">
+                      <button
+                        type="button"
+                        className={`profile-nav-item ${profileSection === 'info' ? 'active' : ''}`}
+                        onClick={() => {
+                          setProfileSection('info');
+                          document.getElementById('profile-info-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                      >
+                        <UserIcon size={16} /> Hồ sơ cá nhân
+                      </button>
+                      <button
+                        type="button"
+                        className={`profile-nav-item ${profileSection === 'addresses' ? 'active' : ''}`}
+                        onClick={() => {
+                          setProfileSection('addresses');
+                          document.getElementById('profile-addresses-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                      >
+                        <MapPin size={16} /> Địa chỉ giao hàng
+                      </button>
+                      <button
+                        type="button"
+                        className="profile-nav-item"
+                        onClick={() => navigateTo('membership')}
+                      >
+                        <Award size={16} /> Điểm thưởng hội viên
+                      </button>
+                      {user && user.hasPassword !== false && (
+                        <button
+                          type="button"
+                          className={`profile-nav-item ${profileSection === 'password' ? 'active' : ''}`}
+                          onClick={() => {
+                            setProfileSection('password');
+                            document.getElementById('profile-password-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                        >
+                          <Key size={16} /> Đổi mật khẩu
+                        </button>
+                      )}
+                      {user && (
+                        <button
+                          type="button"
+                          className="profile-nav-item danger"
+                          onClick={handleLogout}
+                        >
+                          <LogOut size={16} /> Đăng xuất
+                        </button>
+                      )}
+                    </div>
+                  </aside>
+
+                <div className="profile-card" id="profile-info-section">
                   {/* User Avatar & Session Info */}
                   <div className="profile-avatar-banner">
                     <div className="profile-avatar-circle">
                       {(profileFullName || user?.fullName || 'U').charAt(0).toUpperCase()}
                     </div>
                     <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
                           {profileFullName || user?.fullName || 'Thông tin tài khoản'}
                         </h3>
@@ -2892,7 +2867,7 @@ export default function App() {
                         </span>
                       </div>
                       <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '4px 0 0' }}>
-                        {profileEmail || user?.email || 'Chưa liên kết email'} • Hồ sơ, mật khẩu & sổ địa chỉ
+                        {profileEmail || user?.email || 'Chưa liên kết email'} • Hồ sơ, mật khẩu &amp; sổ địa chỉ
                       </p>
                     </div>
 
@@ -2900,7 +2875,7 @@ export default function App() {
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ color: '#f87171', borderColor: 'rgba(244, 63, 94, 0.3)', fontSize: '0.8rem', padding: '6px 12px' }}
+                        style={{ color: '#dc2626', borderColor: 'rgba(220, 38, 38, 0.25)', fontSize: '0.8rem', padding: '6px 12px' }}
                         onClick={handleLogout}
                       >
                         <LogOut size={14} /> Đăng xuất
@@ -2995,6 +2970,7 @@ export default function App() {
                   {/* Đổi mật khẩu (CN-03.2) — chỉ khi tài khoản có mật khẩu */}
                   {user && user.hasPassword !== false && (
                     <form
+                      id="profile-password-section"
                       onSubmit={handleChangePassword}
                       noValidate
                       data-testid="change-password-form"
@@ -3168,10 +3144,11 @@ export default function App() {
 
                   {/* Sổ địa chỉ (CN-03.3) */}
                   {user && (
-                    <div style={{ marginTop: 26, paddingTop: 22, borderTop: '1px solid var(--border-subtle)' }}>
+                    <div id="profile-addresses-section" style={{ marginTop: 26, paddingTop: 22, borderTop: '1px solid var(--border-subtle)' }}>
                       <AddressBook />
                     </div>
                   )}
+                </div>
                 </div>
               </section>
             )
@@ -3185,6 +3162,17 @@ export default function App() {
           path="/product/:id"
           element={
             <section className="product-detail-page" data-testid="product-detail-page">
+              <nav className="dafl-breadcrumb" aria-label="Đường dẫn">
+                <Link to="/">Trang chủ</Link>
+                <span>/</span>
+                <Link to="/products">Sản phẩm</Link>
+                {selectedProduct && (
+                  <>
+                    <span>/</span>
+                    <span aria-current="page">{selectedProduct.name}</span>
+                  </>
+                )}
+              </nav>
               <div className="product-detail-page-card">
                 <div className="page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
                   <button
@@ -3229,46 +3217,58 @@ export default function App() {
                         />
                         <div className="product-trust-badges">
                           <div className="product-trust-badge">
-                            <Check size={14} color="#10b981" /> Hàng chính hãng 100%
+                            <Truck size={14} color="var(--primary)" /> Miễn phí vận chuyển
                           </div>
                           <div className="product-trust-badge">
-                            <Clock size={14} color="#6366f1" /> Đổi trả trong 7 ngày
+                            <RotateCcw size={14} color="var(--primary)" /> Đổi trả trong 7 ngày
                           </div>
                           <div className="product-trust-badge">
-                            <ShieldCheck size={14} color="#d81b60" /> Bảo hành 12 tháng
-                          </div>
-                          <div className="product-trust-badge">
-                            <Truck size={14} color="#f59e0b" /> Giao hàng toàn quốc
+                            <ShieldCheck size={14} color="var(--primary)" /> Thanh toán an toàn
                           </div>
                         </div>
                       </div>
 
                       <div>
-                        <h2 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: 8, color: 'var(--text-main)' }}>{selectedProduct.name}</h2>
+                        <h1 style={{ fontSize: '1.75rem', fontWeight: 800, marginBottom: 8, color: 'var(--text-main)', lineHeight: 1.25 }}>{selectedProduct.name}</h1>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700, fontSize: '0.9rem' }}>
+                            <Star size={15} fill="#f5a623" color="#f5a623" />
+                            {(selectedProduct.rating ?? 5).toFixed(1)}
+                          </span>
+                          <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+                            ({selectedProduct.evaluations?.length ?? selectedProduct.reviewCount ?? 0} đánh giá)
+                          </span>
+                        </div>
 
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 16 }}>
-                          <span style={{ fontSize: '1.3rem', fontWeight: 800, color: '#d81b60' }}>
+                          <span style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--primary)' }}>
                             {formatPrice(selectedProduct.price)}
                           </span>
                           {selectedProduct.originalPrice && (
-                            <span style={{ fontSize: '1rem', color: '#6b7280', textDecoration: 'line-through' }}>
+                            <span style={{ fontSize: '1rem', color: 'var(--text-dim)', textDecoration: 'line-through' }}>
                               {formatPrice(selectedProduct.originalPrice)}
                             </span>
                           )}
                           {selectedProduct.originalPrice && selectedProduct.originalPrice > selectedProduct.price && (
-                            <span style={{ fontSize: '0.8rem', background: 'rgba(228, 0, 70, 0.1)', color: '#d81b60', padding: '2px 8px', borderRadius: 8, fontWeight: 700 }}>
-                              Tiết kiệm {formatPrice(selectedProduct.originalPrice - selectedProduct.price)}
+                            <span style={{ fontSize: '0.8rem', background: 'var(--dafl-blush-2)', color: 'var(--primary)', padding: '3px 10px', borderRadius: 999, fontWeight: 700 }}>
+                              -{Math.round(((selectedProduct.originalPrice - selectedProduct.price) / selectedProduct.originalPrice) * 100)}%
                             </span>
                           )}
                         </div>
 
-                        <div className="product-detail-desc" style={{ marginBottom: 20 }}>
+                        <div className="product-detail-desc" style={{ marginBottom: 16 }}>
                           {selectedProduct.description}
+                        </div>
+
+                        <div className={`product-detail-stock-pill ${selectedProduct.availableStock > 0 ? 'in-stock' : 'out-stock'}`}>
+                          <span>●</span>
+                          <span>{selectedProduct.availableStock > 0 ? `Còn hàng (${selectedProduct.availableStock} sản phẩm)` : 'Hết hàng'}</span>
                         </div>
 
                         {/* Biến thể: BE hiện có một biến thể duy nhất cho mỗi sản phẩm (chính sản phẩm). */}
                         <div style={{ marginBottom: 18 }}>
-                          <span style={{ fontSize: '0.9rem', fontWeight: 600, display: 'block', marginBottom: 8 }}>Biến thể:</span>
+                          <span style={{ fontSize: '0.9rem', fontWeight: 600, display: 'block', marginBottom: 8 }}>Phiên bản:</span>
                           <button
                             type="button"
                             className="variant-option active"
@@ -3282,7 +3282,7 @@ export default function App() {
                         {selectedProduct.availableStock <= 0 ? (
                           <div
                             data-testid="detail-out-of-stock-notice"
-                            style={{ background: 'rgba(228, 0, 70, 0.08)', border: '1px solid rgba(228, 0, 70, 0.3)', color: '#b91c1c', borderRadius: 12, padding: '10px 14px', fontSize: '0.88rem', marginBottom: 20 }}
+                            style={{ background: 'rgba(200, 53, 94, 0.08)', border: '1px solid rgba(200, 53, 94, 0.25)', color: '#b91c1c', borderRadius: 12, padding: '10px 14px', fontSize: '0.88rem', marginBottom: 20 }}
                           >
                             Sản phẩm đã hết hàng — hiện không thể thêm vào giỏ hoặc mua ngay.
                           </div>
@@ -3300,7 +3300,7 @@ export default function App() {
                               >
                                 <Minus size={14} />
                               </button>
-                              <span style={{ minWidth: 24, textAlign: 'center', fontWeight: 700 }} data-testid="detail-qty-value">
+                              <span style={{ minWidth: 28, textAlign: 'center', fontWeight: 700 }} data-testid="detail-qty-value">
                                 {detailQuantity}
                               </span>
                               <button
@@ -3314,16 +3314,14 @@ export default function App() {
                                 <Plus size={14} />
                               </button>
                             </div>
-                            <span style={{ fontSize: '0.85rem', color: '#9ca3af' }}>
-                              (Còn {selectedProduct.availableStock} sản phẩm có sẵn)
-                            </span>
                           </div>
                         )}
 
-                        <div style={{ display: 'flex', gap: 12 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                           <button
+                            type="button"
                             className="btn btn-secondary"
-                            style={{ flex: 1, padding: '12px' }}
+                            style={{ width: '100%', padding: '13px', borderRadius: 999, border: '1px solid #F0B6C7' }}
                             onClick={() => {
                               addToCart(selectedProduct, detailQuantity);
                             }}
@@ -3333,8 +3331,9 @@ export default function App() {
                             <Plus size={16} /> Thêm vào giỏ hàng
                           </button>
                           <button
+                            type="button"
                             className="btn btn-primary"
-                            style={{ flex: 1, padding: '12px' }}
+                            style={{ width: '100%', padding: '13px', borderRadius: 999 }}
                             onClick={() => {
                               handleBuyNow(selectedProduct, detailQuantity);
                             }}
@@ -3347,97 +3346,122 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Mô tả & thông số chi tiết; mục đánh giá ở ngay dưới (đọc từ ProductDetailDto.Evaluations) */}
+                    {/* Tab thông tin chi tiết sản phẩm */}
                     {(() => {
                       const extra = getProductDetailExtra(selectedProduct);
                       return (
-                        <div className="product-detail-expanded" style={{ marginTop: 24 }}>
-                          <div className="detail-section">
-                            <h4 className="detail-section-title">
-                              <Sparkles size={18} color="var(--primary)" /> Đặc điểm nổi bật
-                            </h4>
-                            <ul style={{ paddingLeft: 20, margin: 0, lineHeight: 1.8 }}>
-                              {extra.highlights.map((h, idx) => (
-                                <li key={idx} style={{ color: 'var(--text-main)', fontSize: '0.9rem', marginBottom: 6 }}>
-                                  {h}
-                                </li>
-                              ))}
-                            </ul>
+                        <div className="product-detail-expanded" style={{ marginTop: 28 }}>
+                          <div className="product-detail-tabs" role="tablist" aria-label="Thông tin sản phẩm">
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={detailTab === 'desc'}
+                              className={`product-detail-tab-btn ${detailTab === 'desc' ? 'active' : ''}`}
+                              onClick={() => setDetailTab('desc')}
+                            >
+                              Mô tả sản phẩm
+                            </button>
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={detailTab === 'ingredients'}
+                              className={`product-detail-tab-btn ${detailTab === 'ingredients' ? 'active' : ''}`}
+                              onClick={() => setDetailTab('ingredients')}
+                            >
+                              Thành phần &amp; Công dụng
+                            </button>
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={detailTab === 'policy'}
+                              className={`product-detail-tab-btn ${detailTab === 'policy' ? 'active' : ''}`}
+                              onClick={() => setDetailTab('policy')}
+                            >
+                              Hướng dẫn &amp; Chính sách
+                            </button>
+                            <button
+                              type="button"
+                              className="product-detail-tab-btn"
+                              onClick={() => document.getElementById('product-reviews-anchor')?.scrollIntoView({ behavior: 'smooth' })}
+                            >
+                              Đánh giá ({selectedProduct.evaluations?.length ?? selectedProduct.reviewCount ?? 0})
+                            </button>
                           </div>
 
-                          <div className="detail-section">
-                            <h4 className="detail-section-title">
-                              <Layers size={18} color="var(--primary)" /> Thông số kỹ thuật & Thông tin chi tiết
-                            </h4>
-                            <table className="specs-table">
-                              <tbody>
-                                {extra.specs.map((item, idx) => (
-                                  <tr key={idx}>
-                                    <td className="specs-label">{item.label}</td>
-                                    <td className="specs-value">{item.value}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-
-                          <div className="detail-section">
-                            <h4 className="detail-section-title">
-                              <FileText size={18} color="var(--primary)" /> Bài viết giới thiệu chi tiết sản phẩm
-                            </h4>
-                            <div style={{ background: 'var(--bg-subtle)', padding: 18, borderRadius: 12, border: '1px solid var(--border-subtle)' }}>
-                              {extra.detailedArticle.map((para, idx) => (
-                                <p key={idx} className="detail-article-p" style={{ marginBottom: idx === extra.detailedArticle.length - 1 ? 0 : 12 }}>
-                                  {para}
-                                </p>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="detail-section">
-                            <h4 className="detail-section-title">
-                              <ShieldCheck size={18} color="var(--primary)" /> Ưu điểm vượt trội & Cam kết chất lượng
-                            </h4>
-                            <div className="features-grid">
-                              {extra.features.map((feat, idx) => (
-                                <div key={idx} className="feature-box">
-                                  <div className="feature-box-title">✓ {feat.title}</div>
-                                  <div className="feature-box-desc">{feat.desc}</div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="detail-section">
-                            <h4 className="detail-section-title">
-                              <CheckCircle2 size={18} color="#10b981" /> Hướng dẫn sử dụng & Bảo quản đúng cách
-                            </h4>
-                            <div style={{ background: 'var(--bg-subtle)', padding: 16, borderRadius: 12, border: '1px solid var(--border-subtle)' }}>
-                              <ol style={{ paddingLeft: 20, margin: 0, lineHeight: 1.8 }}>
-                                {extra.usageGuide.map((g, idx) => (
-                                  <li key={idx} style={{ color: 'var(--text-main)', fontSize: '0.875rem', marginBottom: 4 }}>
-                                    {g}
+                          {detailTab === 'desc' && (
+                            <div className="detail-section">
+                              <h4 className="detail-section-title">
+                                <Sparkles size={18} color="var(--primary)" /> Đặc điểm nổi bật &amp; Giới thiệu
+                              </h4>
+                              <ul style={{ paddingLeft: 20, margin: '0 0 18px', lineHeight: 1.8 }}>
+                                {extra.highlights.map((h, idx) => (
+                                  <li key={idx} style={{ color: 'var(--text-main)', fontSize: '0.92rem', marginBottom: 6 }}>
+                                    {h}
                                   </li>
                                 ))}
-                              </ol>
+                              </ul>
+                              <div style={{ background: 'var(--bg-subtle)', padding: 18, borderRadius: 14, border: '1px solid var(--border-subtle)' }}>
+                                {extra.detailedArticle.map((para, idx) => (
+                                  <p key={idx} className="detail-article-p" style={{ marginBottom: idx === extra.detailedArticle.length - 1 ? 0 : 12 }}>
+                                    {para}
+                                  </p>
+                                ))}
+                              </div>
                             </div>
-                          </div>
+                          )}
 
-                          <div className="detail-section" style={{ marginBottom: 10 }}>
-                            <h4 className="detail-section-title">
-                              <Truck size={18} color="var(--primary)" /> Chính sách bán hàng & Dịch vụ khách hàng DAFL
-                            </h4>
-                            <div className="guarantees-grid">
-                              {extra.guarantees.map((g, idx) => (
-                                <div key={idx} className="guarantee-card">
-                                  <div>
-                                    <div className="guarantee-title">{g.title}</div>
-                                    <div className="guarantee-desc">{g.desc}</div>
+                          {detailTab === 'ingredients' && (
+                            <div className="detail-section">
+                              <h4 className="detail-section-title">
+                                <Layers size={18} color="var(--primary)" /> Thông số &amp; Ưu điểm nổi bật
+                              </h4>
+                              <table className="specs-table" style={{ marginBottom: 18 }}>
+                                <tbody>
+                                  {extra.specs.map((item, idx) => (
+                                    <tr key={idx}>
+                                      <td className="specs-label">{item.label}</td>
+                                      <td className="specs-value">{item.value}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                              <div className="features-grid">
+                                {extra.features.map((feat, idx) => (
+                                  <div key={idx} className="feature-box">
+                                    <div className="feature-box-title">✓ {feat.title}</div>
+                                    <div className="feature-box-desc">{feat.desc}</div>
                                   </div>
-                                </div>
-                              ))}
+                                ))}
+                              </div>
                             </div>
-                          </div>
+                          )}
+
+                          {detailTab === 'policy' && (
+                            <div className="detail-section">
+                              <h4 className="detail-section-title">
+                                <CheckCircle2 size={18} color="#10b981" /> Hướng dẫn sử dụng &amp; Chính sách đổi trả
+                              </h4>
+                              <div style={{ background: 'var(--bg-subtle)', padding: 16, borderRadius: 14, border: '1px solid var(--border-subtle)', marginBottom: 18 }}>
+                                <ol style={{ paddingLeft: 20, margin: 0, lineHeight: 1.8 }}>
+                                  {extra.usageGuide.map((g, idx) => (
+                                    <li key={idx} style={{ color: 'var(--text-main)', fontSize: '0.9rem', marginBottom: 4 }}>
+                                      {g}
+                                    </li>
+                                  ))}
+                                </ol>
+                              </div>
+                              <div className="guarantees-grid">
+                                {extra.guarantees.map((g, idx) => (
+                                  <div key={idx} className="guarantee-card">
+                                    <div>
+                                      <div className="guarantee-title">{g.title}</div>
+                                      <div className="guarantee-desc">{g.desc}</div>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })()}
@@ -3458,7 +3482,7 @@ export default function App() {
                       }));
                       const maxCount = Math.max(1, ...dist.map(d => d.count));
                       return (
-                        <section className="detail-section" data-testid="product-reviews-section" style={{ marginTop: 24 }}>
+                        <section id="product-reviews-anchor" className="detail-section" data-testid="product-reviews-section" style={{ marginTop: 28 }}>
                           <h4 className="detail-section-title">
                             <Star size={18} color="var(--primary)" /> Đánh giá của khách hàng
                           </h4>
@@ -3530,6 +3554,30 @@ export default function App() {
                               void loadProductDetailById(selectedProduct.id);
                             }}
                           />
+                        </section>
+                      );
+                    })()}
+
+                    {/* Sản phẩm liên quan */}
+                    {(() => {
+                      const related = products
+                        .filter(p => p.id !== selectedProduct.id && (p.categoryId === selectedProduct.categoryId || !selectedProduct.categoryId))
+                        .slice(0, 4);
+                      const fallbackRelated = related.length > 0
+                        ? related
+                        : products.filter(p => p.id !== selectedProduct.id).slice(0, 4);
+                      if (fallbackRelated.length === 0) return null;
+                      return (
+                        <section style={{ marginTop: 32, paddingTop: 24, borderTop: '1px solid var(--border-subtle)' }} aria-label="Sản phẩm liên quan">
+                          <div className="section-header-luxury">
+                            <div>
+                              <h2>Sản phẩm liên quan</h2>
+                              <p>Gợi ý cùng danh mục có thể bạn quan tâm</p>
+                            </div>
+                          </div>
+                          <div className="products-grid">
+                            {fallbackRelated.map(p => renderSectionCard(p, '-related'))}
+                          </div>
                         </section>
                       );
                     })()}

@@ -44,18 +44,18 @@ export const shopNameFor = (product: Pick<Product, 'id' | 'categoryId' | 'name'>
   return 'DAFL Official';
 };
 
-/** Rút gọn tên danh mục mỹ phẩm của BE để hiển thị rõ ràng, ít chữ. */
+/** Giữ nguyên tên danh mục tiếng Việt đồng bộ giữa Trang chủ và Trang sản phẩm. */
 const SHORT_CATEGORY_NAMES: Record<string, string> = {
   'Son môi': 'Son môi',
-  'Chăm sóc da': 'Skincare',
-  'Trang điểm': 'Make up',
+  'Chăm sóc da': 'Chăm sóc da',
+  'Trang điểm': 'Trang điểm',
   'Nước hoa': 'Nước hoa',
-  'Chăm sóc cơ thể': 'Bodycare',
+  'Chăm sóc cơ thể': 'Chăm sóc cơ thể',
   'Chăm sóc tóc': 'Chăm sóc tóc',
   'Mặt nạ': 'Mặt nạ',
-  'Dụng cụ làm đẹp': 'Dụng cụ',
+  'Dụng cụ làm đẹp': 'Dụng cụ làm đẹp',
   'Chống nắng': 'Chống nắng',
-  'Tẩy trang & Làm sạch': 'Tẩy trang',
+  'Tẩy trang & Làm sạch': 'Tẩy trang & Làm sạch',
 };
 
 export const shortCategoryName = (name: string): string => {

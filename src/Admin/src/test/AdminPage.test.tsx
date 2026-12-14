@@ -67,6 +67,10 @@ function renderAdmin() {
         <Route path="/customers/:code" element={<AdminPage />} />
         <Route path="/returns/:code" element={<AdminPage />} />
         <Route path="/reviews/:id" element={<AdminPage />} />
+        <Route path="/roles/new" element={<AdminPage />} />
+        <Route path="/roles/:id/edit" element={<AdminPage />} />
+        <Route path="/roles" element={<AdminPage />} />
+        <Route path="/admins" element={<AdminPage />} />
         <Route path="/login" element={<div data-testid="login-page">Đăng nhập</div>} />
         <Route path="/" element={<div data-testid="home-page">Trang chủ</div>} />
       </Routes>
@@ -103,7 +107,8 @@ describe('AdminPage', () => {
     expect(navIds).toEqual([
       'admin-nav-dashboard', 'admin-nav-orders', 'admin-nav-returns', 'admin-nav-promotions',
       'admin-nav-products', 'admin-nav-categories', 'admin-nav-reviews',
-      'admin-nav-customers', 'admin-nav-membership', 'admin-nav-logs',
+      'admin-nav-customers', 'admin-nav-membership',
+      'admin-nav-admins', 'admin-nav-roles', 'admin-nav-logs',
     ]);
     // Đợt 21 (22:18): menu DROPDOWN — tiêu đề nhóm là <button> có chevron
     // phải (svg), aria-expanded; mặc định ở tab Tổng quan (không thuộc nhóm
@@ -1773,8 +1778,11 @@ describe('AdminPage', () => {
     expect(screen.getByText('DH-1001')).toBeInTheDocument();
     expect(screen.getByText('50.000₫')).toBeInTheDocument();
     expect(screen.getByTestId('admin-promo-usages-total')).toHaveTextContent('0');
-    // 2 dòng × 2 cột không có field ở DTO (Giá trị đơn hàng, Trạng thái) = 4 ô "—".
-    expect(within(screen.getByTestId('admin-promo-usages-page')).getAllByText('—')).toHaveLength(4);
+    const usagePage = screen.getByTestId('admin-promo-usages-page');
+    expect(within(usagePage).getByRole('columnheader', { name: 'Mã đơn' })).toBeInTheDocument();
+    expect(within(usagePage).getByRole('columnheader', { name: 'Khách hàng' })).toBeInTheDocument();
+    expect(within(usagePage).getByRole('columnheader', { name: 'Số tiền giảm' })).toBeInTheDocument();
+    expect(within(usagePage).getByRole('columnheader', { name: 'Thời gian sử dụng' })).toBeInTheDocument();
     fireEvent.change(screen.getByTestId('admin-promo-usages-search-input'), { target: { value: 'DH-1002' } });
     expect(screen.queryByText('khach1@example.com')).toBeNull();
     expect(screen.getByText('khach2@example.com')).toBeInTheDocument();

@@ -143,6 +143,11 @@ export default function App() {
         {/* Đợt 21 — Khách hàng full page (không có trang thêm mới). */}
         <Route path="/customers/:code/edit" element={<AdminPage />} />
         <Route path="/customers/:code" element={<AdminPage />} />
+        <Route path="/roles/new" element={<AdminPage />} />
+        <Route path="/roles/:id/edit" element={<AdminPage />} />
+        <Route path="/roles" element={<AdminPage />} />
+        <Route path="/admins" element={<AdminPage />} />
+        <Route path="/permissions" element={<Navigate to="/roles" replace />} />
         {/* Đợt 21 — Trả hàng / Đánh giá full page. */}
         <Route path="/returns/:code" element={<AdminPage />} />
         <Route path="/reviews/:id" element={<AdminPage />} />

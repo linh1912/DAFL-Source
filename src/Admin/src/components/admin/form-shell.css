@@ -21,7 +21,7 @@
   background: rgba(5, 28, 18, 0.55);
   backdrop-filter: blur(2px);
   animation: fs-fade-in 200ms ease;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--sa-font, 'Inter', system-ui, sans-serif);
 }
 
 /* Drawer: bề rộng theo --fs-width (SP 760px, form còn lại 680px), trượt từ phải. */

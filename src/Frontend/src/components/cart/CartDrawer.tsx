@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { ShoppingBag, X, CreditCard, Clock, Copy, CheckCircle2, RotateCcw, ArrowLeft, AlertTriangle, MapPin } from 'lucide-react';
+import { ShoppingBag, X, CreditCard, Clock, Copy, Check, RotateCcw, ArrowLeft, AlertTriangle, MapPin } from 'lucide-react';
 import { CartItem, Voucher, CheckoutResult, User } from '../../../../Shared/types';
 import { formatPrice, formatTime } from '../../utils/formatters';
 import { CartItemRow } from './CartItemRow';
 import { VoucherSection } from './VoucherSection';
 import { UsePointsSection } from './UsePointsSection';
-import { CheckoutForm, CheckoutFormValues } from '../checkout/CheckoutForm';
+import { CheckoutForm, CheckoutFormValues, COD_MAX_TOTAL, PaymentMethodChoice } from '../checkout/CheckoutForm';
 import { PayOSGatewayView } from '../checkout/PayOSGatewayView';
 
 export interface CartDrawerProps {
@@ -121,9 +121,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 }) => {
   // Dòng giỏ đang chờ xác nhận xóa (CN-06.4 — áp cho cả nút Xóa và giảm về 0).
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethodChoice>('COD');
   const pendingRemoveItem = pendingRemoveId ? cart.find(i => i.product.id === pendingRemoveId) : undefined;
   const hasUnavailable = cart.some(i => i.isAvailable === false);
   const isCodSuccess = !!checkoutResult && checkoutResult.paymentMethod === 'COD';
+  const effectiveMethodForLabel: PaymentMethodChoice = finalTotal <= COD_MAX_TOTAL ? selectedPaymentMethod : 'PayOS';
+  const checkoutSubmitLabel = isCheckingOut
+    ? 'Đang xử lý đơn hàng...'
+    : !user && onRequireAuth
+    ? `Đăng nhập để thanh toán (${formatPrice(finalTotal)})`
+    : effectiveMethodForLabel === 'COD'
+    ? `Đặt hàng (${formatPrice(finalTotal)})`
+    : `Thanh toán trực tuyến PayOS (${formatPrice(finalTotal)})`;
 
   if (isOpen === false) return null;
 
@@ -188,132 +197,110 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 Tiếp tục mua sắm
               </button>
             </div>
-          ) : (
-            <div className={isModal ? '' : 'cart-two-columns-layout'}>
-              <div className="cart-left-col">
-                {/* Cart Items List */}
-                {hasUnavailable && (
-                  <div className="cart-unavailable-banner">
-                    Một số sản phẩm trong giỏ đã ngừng bán hoặc hết hàng — các sản phẩm này không được tính vào tổng tiền và không thể đặt hàng.
-                  </div>
-                )}
-                <div style={{ maxHeight: isModal ? 220 : undefined, overflowY: isModal ? 'auto' : undefined, marginBottom: 16 }} data-testid="cart-items-list">
-                  {cart.map(item => (
-                    <CartItemRow
-                      key={item.product.id}
-                      item={item}
-                      onUpdateQuantity={onUpdateQuantity}
-                      onSetQuantity={onSetQuantity}
-                      onRemoveRequest={(productId) => setPendingRemoveId(productId)}
-                    />
-                  ))}
+          ) : isModal ? (
+            <div>
+              {hasUnavailable && (
+                <div className="cart-unavailable-banner">
+                  Một số sản phẩm trong giỏ đã ngừng bán hoặc hết hàng — các sản phẩm này không được tính vào tổng tiền và không thể đặt hàng.
                 </div>
-
-                {/* Voucher Section */}
-                <VoucherSection
-                  vouchers={vouchers}
-                  voucherCodeInput={voucherCodeInput}
-                  setVoucherCodeInput={setVoucherCodeInput}
-                  appliedVoucher={appliedVoucher}
-                  voucherMessage={voucherMessage}
-                  onApplyVoucher={onApplyVoucher}
-                  onRemoveVoucher={onRemoveVoucher}
-                />
-              </div>
-
-              <div className="cart-right-col">
-                {/* Pricing Summary */}
-                <div
-                  className="cart-summary-card"
-                  style={{
-                    background: 'var(--bg-subtle)',
-                    border: '1px solid var(--border-subtle)',
-                    padding: 18,
-                    borderRadius: 16,
-                    marginBottom: 20
-                  }}
-                  data-testid="cart-pricing-summary"
-                >
-                  <h4 style={{ fontSize: '1rem', fontWeight: 800, marginBottom: 12, color: 'var(--text-main)' }}>
-                    Tóm tắt đơn hàng
-                  </h4>
-                  {/* Tiến độ freeship (đơn ≥ 299.000đ) */}
-                  {(() => {
-                    const FREE_SHIP_AT = 299000;
-                    const remaining = Math.max(0, FREE_SHIP_AT - rawSubTotal);
-                    const pct = Math.min(100, Math.round((rawSubTotal / FREE_SHIP_AT) * 100));
-                    return (
-                      <div className="freeship-progress" data-testid="cart-freeship-progress">
-                        <div className="freeship-progress-label">
-                          {remaining === 0 ? (
-                            <span>🎉 Đã được freeship</span>
-                          ) : (
-                            <span>Thêm <strong>{formatPrice(remaining)}</strong> để freeship</span>
-                          )}
-                          <span>{pct}%</span>
-                        </div>
-                        <div className="freeship-progress-track">
-                          <div className="freeship-progress-fill" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })()}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                    <span>Tạm tính ({totalItemCount} sản phẩm):</span>
-                    <span data-testid="cart-raw-subtotal">{formatPrice(rawSubTotal)}</span>
-                  </div>
-                  {appliedVoucher && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.9rem', color: '#10b981', fontWeight: 600 }}>
-                      <span>Khuyến mãi Voucher ({appliedVoucher.code}):</span>
-                      <span data-testid="cart-voucher-discount">-{formatPrice(appliedVoucher.discountAmount)}</span>
-                    </div>
-                  )}
-                  {/* Dùng điểm hội viên (đợt 15, phần 2/4) — khách vãng lai không hiện mục. */}
-                  <UsePointsSection
-                    availablePoints={pointsAvailable}
-                    maxPointsPercent={pointsMaxPointsPercent}
-                    tierLabel={pointsTierLabel}
-                    maxAllowed={pointsMaxAllowed}
-                    pointsToUse={pointsToUse}
-                    onPointsToUseChange={onPointsToUseChange}
-                    disabledReason={pointsDisabledReason}
+              )}
+              <div style={{ maxHeight: 240, overflowY: 'auto', marginBottom: 16 }} data-testid="cart-items-list">
+                {cart.map(item => (
+                  <CartItemRow
+                    key={item.product.id}
+                    item={item}
+                    onUpdateQuantity={onUpdateQuantity}
+                    onSetQuantity={onSetQuantity}
+                    onRemoveRequest={(productId) => setPendingRemoveId(productId)}
                   />
-                  {(pointsToUse ?? 0) > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.9rem', color: '#10b981', fontWeight: 600 }}>
-                      <span>Giảm giá bằng điểm hội viên:</span>
-                      <span data-testid="cart-points-discount">-{formatPrice((pointsToUse ?? 0) * 1000)}</span>
-                    </div>
-                  )}
-                  {shippingFee !== undefined && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                      <span>Phí vận chuyển:</span>
-                      <span data-testid="cart-shipping-fee">{shippingFee === 0 ? 'Miễn phí' : formatPrice(shippingFee)}</span>
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 10, borderTop: '1px solid var(--border-subtle)', fontSize: '1.2rem', fontWeight: 800 }}>
-                    <span>Tổng thanh toán:</span>
-                    <span style={{ color: '#d81b60' }} data-testid="cart-final-total">{formatPrice(finalTotal)}</span>
-                  </div>
+                ))}
+              </div>
+              <VoucherSection
+                vouchers={vouchers}
+                voucherCodeInput={voucherCodeInput}
+                setVoucherCodeInput={setVoucherCodeInput}
+                appliedVoucher={appliedVoucher}
+                voucherMessage={voucherMessage}
+                onApplyVoucher={onApplyVoucher}
+                onRemoveVoucher={onRemoveVoucher}
+              />
+              <div
+                className="cart-summary-card"
+                style={{ marginTop: 14, marginBottom: 18 }}
+                data-testid="cart-pricing-summary"
+              >
+                <h4 className="checkout-card-heading">Tóm tắt đơn hàng</h4>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                  <span>Tạm tính ({totalItemCount} sản phẩm):</span>
+                  <span data-testid="cart-raw-subtotal">{formatPrice(rawSubTotal)}</span>
                 </div>
-
-                {priceChangedPending && (
-                  <div className="checkout-notice checkout-notice-warning" data-testid="checkout-price-changed-notice">
-                    <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                    <span>
-                      Giá của một số sản phẩm trong giỏ vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng,
-                      rồi nhấn nút đặt hàng một lần nữa để xác nhận mức giá mới.
-                    </span>
+                {appliedVoucher && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.9rem', color: '#10b981', fontWeight: 600 }}>
+                    <span>Khuyến mãi Voucher ({appliedVoucher.code}):</span>
+                    <span data-testid="cart-voucher-discount">-{formatPrice(appliedVoucher.discountAmount)}</span>
                   </div>
                 )}
-
-                {checkoutError && (
-                  <div className="checkout-notice checkout-notice-error" data-testid="checkout-error-msg">
-                    <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                    <span>{checkoutError}</span>
+                <UsePointsSection
+                  availablePoints={pointsAvailable}
+                  maxPointsPercent={pointsMaxPointsPercent}
+                  tierLabel={pointsTierLabel}
+                  maxAllowed={pointsMaxAllowed}
+                  pointsToUse={pointsToUse}
+                  onPointsToUseChange={onPointsToUseChange}
+                  disabledReason={pointsDisabledReason}
+                />
+                {(pointsToUse ?? 0) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.9rem', color: '#10b981', fontWeight: 600 }}>
+                    <span>Giảm giá bằng điểm hội viên:</span>
+                    <span data-testid="cart-points-discount">-{formatPrice((pointsToUse ?? 0) * 1000)}</span>
                   </div>
                 )}
-
-                {/* Checkout Form */}
+                {shippingFee !== undefined && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                    <span>Phí vận chuyển:</span>
+                    <span data-testid="cart-shipping-fee">{shippingFee === 0 ? 'Miễn phí' : formatPrice(shippingFee)}</span>
+                  </div>
+                )}
+                <div className="cart-summary-total-row">
+                  <span>Tổng thanh toán:</span>
+                  <span className="cart-summary-total-amount" data-testid="cart-final-total">{formatPrice(finalTotal)}</span>
+                </div>
+              </div>
+              {priceChangedPending && (
+                <div className="checkout-notice checkout-notice-warning" data-testid="checkout-price-changed-notice">
+                  <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>
+                    Giá của một số sản phẩm trong giỏ vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng,
+                    rồi nhấn nút đặt hàng một lần nữa để xác nhận mức giá mới.
+                  </span>
+                </div>
+              )}
+              {checkoutError && (
+                <div className="checkout-notice checkout-notice-error" data-testid="checkout-error-msg">
+                  <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>{checkoutError}</span>
+                </div>
+              )}
+              <CheckoutForm
+                customerName={customerName}
+                setCustomerName={setCustomerName}
+                customerEmail={customerEmail}
+                setCustomerEmail={setCustomerEmail}
+                customerPhone={customerPhone}
+                setCustomerPhone={setCustomerPhone}
+                shippingAddress={shippingAddress}
+                setShippingAddress={setShippingAddress}
+                finalTotal={finalTotal}
+                isCheckingOut={isCheckingOut}
+                onSubmit={onCheckout}
+                user={user}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          ) : (
+            <div className="cart-two-columns-layout">
+              {/* Cột trái: Thông tin giao hàng + Phương thức thanh toán (theo bố cục mẫu) */}
+              <div className="cart-left-col">
                 <CheckoutForm
                   customerName={customerName}
                   setCustomerName={setCustomerName}
@@ -328,7 +315,142 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   onSubmit={onCheckout}
                   user={user}
                   onRequireAuth={onRequireAuth}
+                  externalSubmitFormId="dafl-checkout-form"
+                  onPaymentMethodChange={setSelectedPaymentMethod}
                 />
+              </div>
+
+              {/* Cột phải: Giỏ hàng + Mã khuyến mãi + Tóm tắt đơn hàng + Nút Đặt hàng */}
+              <div className="cart-right-col">
+                <div className="checkout-section-card" style={{ marginBottom: 18 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <h4 className="checkout-card-heading" style={{ margin: 0 }}>
+                      Giỏ hàng ({totalItemCount})
+                    </h4>
+                  </div>
+                  {hasUnavailable && (
+                    <div className="cart-unavailable-banner">
+                      Một số sản phẩm trong giỏ đã ngừng bán hoặc hết hàng — các sản phẩm này không được tính vào tổng tiền và không thể đặt hàng.
+                    </div>
+                  )}
+                  <div data-testid="cart-items-list">
+                    {cart.map(item => (
+                      <CartItemRow
+                        key={item.product.id}
+                        item={item}
+                        onUpdateQuantity={onUpdateQuantity}
+                        onSetQuantity={onSetQuantity}
+                        onRemoveRequest={(productId) => setPendingRemoveId(productId)}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="checkout-section-card" style={{ marginBottom: 18 }}>
+                  <h4 className="checkout-card-heading">Mã khuyến mãi</h4>
+                  <VoucherSection
+                    vouchers={vouchers}
+                    voucherCodeInput={voucherCodeInput}
+                    setVoucherCodeInput={setVoucherCodeInput}
+                    appliedVoucher={appliedVoucher}
+                    voucherMessage={voucherMessage}
+                    onApplyVoucher={onApplyVoucher}
+                    onRemoveVoucher={onRemoveVoucher}
+                  />
+                </div>
+
+                <div
+                  className="cart-summary-card checkout-section-card"
+                  data-testid="cart-pricing-summary"
+                >
+                  <h4 className="checkout-card-heading">
+                    Tóm tắt đơn hàng
+                  </h4>
+                  {/* Tiến độ freeship (đơn ≥ 299.000đ) */}
+                  {(() => {
+                    const FREE_SHIP_AT = 299000;
+                    const remaining = Math.max(0, FREE_SHIP_AT - rawSubTotal);
+                    const pct = Math.min(100, Math.round((rawSubTotal / FREE_SHIP_AT) * 100));
+                    return (
+                      <div className="freeship-progress" data-testid="cart-freeship-progress">
+                        <div className="freeship-progress-label">
+                          {remaining === 0 ? (
+                            <span>Đã đủ điều kiện miễn phí vận chuyển</span>
+                          ) : (
+                            <span>Thêm <strong>{formatPrice(remaining)}</strong> để được miễn phí vận chuyển</span>
+                          )}
+                          <span>{pct}%</span>
+                        </div>
+                        <div className="freeship-progress-track">
+                          <div className="freeship-progress-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div className="cart-summary-line">
+                    <span>Tạm tính ({totalItemCount} sản phẩm):</span>
+                    <span data-testid="cart-raw-subtotal">{formatPrice(rawSubTotal)}</span>
+                  </div>
+                  {appliedVoucher && (
+                    <div className="cart-summary-line discount">
+                      <span>Khuyến mãi Voucher ({appliedVoucher.code}):</span>
+                      <span data-testid="cart-voucher-discount">-{formatPrice(appliedVoucher.discountAmount)}</span>
+                    </div>
+                  )}
+                  <UsePointsSection
+                    availablePoints={pointsAvailable}
+                    maxPointsPercent={pointsMaxPointsPercent}
+                    tierLabel={pointsTierLabel}
+                    maxAllowed={pointsMaxAllowed}
+                    pointsToUse={pointsToUse}
+                    onPointsToUseChange={onPointsToUseChange}
+                    disabledReason={pointsDisabledReason}
+                  />
+                  {(pointsToUse ?? 0) > 0 && (
+                    <div className="cart-summary-line discount">
+                      <span>Giảm giá bằng điểm hội viên:</span>
+                      <span data-testid="cart-points-discount">-{formatPrice((pointsToUse ?? 0) * 1000)}</span>
+                    </div>
+                  )}
+                  {shippingFee !== undefined && (
+                    <div className="cart-summary-line">
+                      <span>Phí vận chuyển:</span>
+                      <span data-testid="cart-shipping-fee">{shippingFee === 0 ? 'Miễn phí' : formatPrice(shippingFee)}</span>
+                    </div>
+                  )}
+                  <div className="cart-summary-total-row">
+                    <span>Tổng thanh toán:</span>
+                    <span className="cart-summary-total-amount" data-testid="cart-final-total">{formatPrice(finalTotal)}</span>
+                  </div>
+
+                  {priceChangedPending && (
+                    <div className="checkout-notice checkout-notice-warning" style={{ marginTop: 12 }} data-testid="checkout-price-changed-notice">
+                      <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                      <span>
+                        Giá của một số sản phẩm trong giỏ vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng,
+                        rồi nhấn nút đặt hàng một lần nữa để xác nhận mức giá mới.
+                      </span>
+                    </div>
+                  )}
+
+                  {checkoutError && (
+                    <div className="checkout-notice checkout-notice-error" style={{ marginTop: 12 }} data-testid="checkout-error-msg">
+                      <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                      <span>{checkoutError}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    form="dafl-checkout-form"
+                    className="btn btn-primary checkout-submit-btn"
+                    style={{ width: '100%', height: 50, padding: '0 16px', marginTop: 16, borderRadius: 12, fontSize: '0.96rem' }}
+                    disabled={isCheckingOut}
+                    data-testid="cart-checkout-btn"
+                  >
+                    {checkoutSubmitLabel}
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -372,49 +494,51 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           )}
         </>
       ) : isCodSuccess ? (
-        /* View 2a: Đặt hàng COD thành công (CN-07.5) */
-        <div style={{ textAlign: 'center', padding: '30px 10px' }} data-testid="order-success-view">
-          <div className="success-tick-wrap scale-in" style={{ width: 104, height: 104, borderRadius: '50%', background: 'rgba(16,185,129,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-            <CheckCircle2 size={72} color="#10b981" />
-          </div>
-          <h3 style={{ fontSize: '1.7rem', fontWeight: 800, color: '#16a34a', marginBottom: 8, lineHeight: 1.3, padding: '0 16px' }}>
-            Đặt hàng thành công!
-          </h3>
-          <p style={{ color: 'var(--text-muted)', marginBottom: 6 }}>
-            Mã đơn hàng của bạn: <strong style={{ color: 'var(--text-main)', fontSize: '1.05rem' }} data-testid="order-success-code">
-              {checkoutResult.orderDisplayCode || `#${checkoutResult.orderCode}`}
-            </strong>
-          </p>
-          <p style={{ color: 'var(--text-muted)', marginBottom: 6 }}>
-            Tổng thanh toán: <strong style={{ color: '#d81b60', fontSize: '1.1rem' }}>{formatPrice(checkoutResult.totalAmount)}</strong>
-            {' '}— thanh toán khi nhận hàng (COD).
-          </p>
-          <p style={{ color: 'var(--text-muted)', marginBottom: 6 }}>
-            Trạng thái đơn: <strong style={{ color: 'var(--text-main)' }}>Chờ xác nhận</strong>
-          </p>
-          {lastOrderAddress && (
-            <p style={{ color: 'var(--text-muted)', marginBottom: 20, display: 'flex', alignItems: 'flex-start', gap: 6, justifyContent: 'center' }}>
-              <MapPin size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>Giao đến: {lastOrderAddress}</span>
+        /* View 2a: Đặt hàng COD thành công — Phong cách hoa phấn DAFL (Hình 5) */
+        <div className="order-success-celebration" data-testid="order-success-view">
+          <div className="order-success-petals" aria-hidden="true" />
+          <div className="order-success-inner">
+            <div className="order-success-badge scale-in">
+              <Check size={46} strokeWidth={3.2} color="#FFFFFF" />
+            </div>
+            <h3 className="order-success-heading">
+              Đặt hàng thành công!
+            </h3>
+            <p className="order-success-sub">
+              Cảm ơn bạn đã mua sắm tại DAFL
             </p>
-          )}
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 14 }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onNavigateToOrders}
-              data-testid="view-orders-btn"
-            >
-              Xem đơn hàng
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={onNavigateToHome}
-              data-testid="continue-shopping-btn"
-            >
-              Tiếp tục mua sắm
-            </button>
+            <div className="order-success-code-pill" data-testid="order-success-code">
+              Mã đơn hàng: {checkoutResult.orderDisplayCode || `#${checkoutResult.orderCode}`}
+            </div>
+            <div className="order-success-total">
+              Tổng thanh toán:{' '}
+              <strong>{formatPrice(checkoutResult.totalAmount)}</strong>
+              <span className="order-success-meta"> · Thanh toán khi nhận hàng (COD) · Chờ xác nhận</span>
+            </div>
+            {lastOrderAddress && (
+              <p className="order-success-address">
+                <MapPin size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>Giao đến: {lastOrderAddress}</span>
+              </p>
+            )}
+            <div className="order-success-actions">
+              <button
+                type="button"
+                className="btn order-success-btn-outline"
+                onClick={onNavigateToOrders}
+                data-testid="view-orders-btn"
+              >
+                Xem đơn hàng
+              </button>
+              <button
+                type="button"
+                className="btn order-success-btn-blush"
+                onClick={onNavigateToHome}
+                data-testid="continue-shopping-btn"
+              >
+                Tiếp tục mua sắm
+              </button>
+            </div>
           </div>
         </div>
       ) : (
@@ -499,37 +623,43 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           )}
 
           {orderStatus === 'Paid' && (
-            <div style={{ textAlign: 'center', padding: '30px 10px' }} data-testid="order-paid-view">
-              <div className="success-tick-wrap scale-in" style={{ width: 104, height: 104, borderRadius: '50%', background: 'rgba(16,185,129,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-                <CheckCircle2 size={72} color="#10b981" />
-              </div>
-              <h3 style={{ fontSize: '1.7rem', fontWeight: 800, color: '#10b981', marginBottom: 8, lineHeight: 1.3, padding: '0 16px' }}>
-                Thanh toán thành công!
-              </h3>
-              <p style={{ color: 'var(--text-muted)', marginBottom: 16, maxWidth: 480, marginLeft: 'auto', marginRight: 'auto' }}>
-                Đơn hàng #{checkoutResult.orderCode} đã được thanh toán. Hệ thống đang tiến hành đóng gói và giao hàng.
-              </p>
-              <div style={{ display: 'inline-flex', gap: 24, background: 'var(--bg-subtle, #f9fafb)', border: '1px solid var(--border-subtle, #e5e7eb)', borderRadius: 12, padding: '12px 20px', marginBottom: 20, fontSize: '0.9rem' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Mã đơn: <strong style={{ color: 'var(--text-main)' }}>#{checkoutResult.orderCode}</strong></span>
-                <span style={{ color: 'var(--text-muted)' }}>Số tiền: <strong style={{ color: '#d81b60' }}>{formatPrice(checkoutResult.totalAmount)}</strong></span>
-              </div>
-              <div className="paid-view-actions" style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={onNavigateToOrders}
-                  data-testid="view-orders-btn"
-                >
-                  Xem lịch sử đơn hàng
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={onNavigateToHome}
-                  data-testid="continue-shopping-btn"
-                >
-                  Tiếp tục mua sắm
-                </button>
+            <div className="order-success-celebration" data-testid="order-paid-view">
+              <div className="order-success-petals" aria-hidden="true" />
+              <div className="order-success-inner">
+                <div className="order-success-badge scale-in">
+                  <Check size={46} strokeWidth={3.2} color="#FFFFFF" />
+                </div>
+                <h3 className="order-success-heading">
+                  Thanh toán thành công!
+                </h3>
+                <p className="order-success-sub">
+                  Cảm ơn bạn đã mua sắm tại DAFL
+                </p>
+                <div className="order-success-code-pill">
+                  Mã đơn hàng: {checkoutResult.orderDisplayCode || `#${checkoutResult.orderCode}`}
+                </div>
+                <div className="order-success-total">
+                  Tổng thanh toán:{' '}
+                  <strong>{formatPrice(checkoutResult.totalAmount)}</strong>
+                </div>
+                <div className="order-success-actions">
+                  <button
+                    type="button"
+                    className="btn order-success-btn-outline"
+                    onClick={onNavigateToOrders}
+                    data-testid="view-orders-btn"
+                  >
+                    Xem đơn hàng
+                  </button>
+                  <button
+                    type="button"
+                    className="btn order-success-btn-blush"
+                    onClick={onNavigateToHome}
+                    data-testid="continue-shopping-btn"
+                  >
+                    Tiếp tục mua sắm
+                  </button>
+                </div>
               </div>
             </div>
           )}

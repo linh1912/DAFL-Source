@@ -1,9 +1,8 @@
-import React from 'react';
-import { Star, Plus, Store } from 'lucide-react';
+import React, { useState } from 'react';
+import { Star, Heart } from 'lucide-react';
 import { Product } from '../../../../Shared/types';
 import { formatPrice } from '../../utils/formatters';
-import { IMAGE_PLACEHOLDER } from '../../utils/images';
-import { shopNameFor } from '../../utils/shops';
+import { IMAGE_PLACEHOLDER, enhanceImageUrl } from '../../utils/images';
 
 export interface ProductCardProps {
   product: Product;
@@ -16,11 +15,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onOpenDetail,
   onAddToCart,
 }) => {
+  const [liked, setLiked] = useState(false);
   const isOutOfStock = product.availableStock <= 0;
   const discountPercent =
     product.originalPrice && product.originalPrice > product.price
       ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
       : null;
+
+  const filledStars = Math.max(1, Math.min(5, Math.round(product.rating || 5)));
+  const resolvedImage = enhanceImageUrl(product.imageUrl);
 
   return (
     <div
@@ -30,54 +33,75 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     >
       <div className="product-image-wrap">
         <img
-          src={product.imageUrl}
+          src={resolvedImage}
           alt={product.name}
           className="product-image"
           loading="lazy"
           decoding="async"
           onError={e => {
-            // Ảnh lỗi (404...) -> thay bằng ảnh placeholder, tránh icon ảnh vỡ; chặn lặp vô hạn nếu placeholder cũng lỗi
             if (e.currentTarget.src !== IMAGE_PLACEHOLDER) e.currentTarget.src = IMAGE_PLACEHOLDER;
           }}
         />
         {discountPercent !== null && (
           <span className="product-discount-badge">-{discountPercent}%</span>
         )}
+        <button
+          type="button"
+          className={`product-wishlist-btn ${liked ? 'active' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setLiked(prev => !prev);
+          }}
+          aria-label="Yêu thích sản phẩm"
+          title="Yêu thích"
+        >
+          <Heart size={15} fill={liked ? '#C84664' : 'none'} />
+        </button>
       </div>
-      <div className="product-content">
-        <div className="product-brand">{product.categoryName}</div>
-        <h3 className="product-name" data-testid={`product-name-${product.id}`}>
-          {product.name}
-        </h3>
-        <div className="product-shop-row">
-          <div className="product-shop" data-testid={`product-shop-${product.id}`}>
-            <Store size={12} /> {shopNameFor(product)}
-          </div>
 
-          <div className="product-meta">
-            <span className="product-rating">
-              <Star size={13} fill="#f5a623" color="#f5a623" />
-              {product.rating ? product.rating.toFixed(1) : '5.0'}
-            </span>
-            <span>({product.reviewCount || 0})</span>
-          </div>
+      <div className="product-content">
+        <div className="product-eyebrow">
+          {product.categoryName || 'DAFL BEAUTY'}
         </div>
 
-        <div className="product-footer">
+        <div className="product-title-price-row">
+          <h3 className="product-name" data-testid={`product-name-${product.id}`}>
+            {product.name}
+          </h3>
           <div className="product-price-block">
             <span className="product-price" data-testid={`product-price-${product.id}`}>
               {formatPrice(product.price)}
             </span>
-            {product.originalPrice && (
+            {product.originalPrice && product.originalPrice > product.price && (
               <span className="product-original-price">
                 {formatPrice(product.originalPrice)}
               </span>
             )}
           </div>
-          <div className="product-stock" data-testid={`product-stock-${product.id}`}>
-            {isOutOfStock ? 'Hết hàng' : `Còn ${product.availableStock}`}
+        </div>
+
+        <div className="product-meta-row">
+          <div className="product-rating-line" aria-label={`${product.rating ? product.rating.toFixed(1) : '5.0'} sao`}>
+            <span className="product-stars" aria-hidden="true">
+              {[1, 2, 3, 4, 5].map(star => (
+                <Star
+                  key={star}
+                  size={12}
+                  fill={star <= filledStars ? '#B5C467' : 'none'}
+                  color={star <= filledStars ? '#9FB24E' : '#D4C7CC'}
+                />
+              ))}
+            </span>
+            <span>({product.reviewCount || 0})</span>
           </div>
+          <span className={`product-stock ${isOutOfStock ? 'out' : ''}`} data-testid={`product-stock-${product.id}`}>
+            {isOutOfStock ? 'Hết hàng' : `Còn ${product.availableStock}`}
+          </span>
+        </div>
+
+        <div className="product-footer">
           <button
+            type="button"
             className="btn btn-primary product-add-btn"
             onClick={(e) => {
               e.stopPropagation();
@@ -87,7 +111,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             data-testid={`add-to-cart-btn-${product.id}`}
             title={isOutOfStock ? 'Sản phẩm tạm hết hàng' : 'Thêm vào giỏ hàng'}
           >
-            <Plus size={15} /> Thêm vào giỏ
+            {isOutOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}
           </button>
         </div>
       </div>

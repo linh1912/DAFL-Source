@@ -45,6 +45,10 @@ export interface CheckoutFormProps {
   onRequireAuth?: () => void;
   /** Sổ địa chỉ của tài khoản; nếu không truyền, form tự tải từ GET /api/addresses khi đã đăng nhập. */
   savedAddresses?: UserAddress[];
+  /** Khi render trong bố cục 2 cột, đặt button type="submit" bên ngoài thông qua form id. */
+  externalSubmitFormId?: string;
+  /** Thông báo cho component cha khi lựa chọn phương thức thanh toán thay đổi. */
+  onPaymentMethodChange?: (method: PaymentMethodChoice) => void;
 }
 
 interface ShippingFieldErrors {
@@ -115,6 +119,8 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
   user,
   onRequireAuth,
   savedAddresses,
+  externalSubmitFormId,
+  onPaymentMethodChange,
 }) => {
   const [errors, setErrors] = useState<ShippingFieldErrors>({});
   const fieldRefs = useRef<Partial<Record<FieldKey, HTMLElement | null>>>({});
@@ -142,6 +148,10 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
   const codAvailable = finalTotal <= COD_MAX_TOTAL;
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('COD');
   const effectivePaymentMethod: PaymentMethodChoice = codAvailable ? paymentMethod : 'PayOS';
+
+  useEffect(() => {
+    onPaymentMethodChange?.(effectivePaymentMethod);
+  }, [effectivePaymentMethod, onPaymentMethodChange]);
 
   // Tự tải sổ địa chỉ khi component được dùng độc lập (không được truyền prop) — qua JWT.
   useEffect(() => {
@@ -385,10 +395,11 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
   const showNewAddressForm = addressMode === 'new' || addresses.length === 0;
 
   return (
-    <form onSubmit={handleFormSubmit} noValidate data-testid="checkout-form">
-      <h4 style={{ fontSize: '1rem', fontWeight: 800, marginBottom: 12, color: 'var(--text-main)' }}>
-        Giao hàng
-      </h4>
+    <form id={externalSubmitFormId} onSubmit={handleFormSubmit} noValidate data-testid="checkout-form">
+      <div className="checkout-section-card">
+        <h4 className="checkout-card-heading">
+          Thông tin giao hàng
+        </h4>
 
       {/* Email nhận thông tin đơn — luôn hiển thị, mặc định là email tài khoản */}
       <div className="form-group">
@@ -750,10 +761,11 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
           )}
         </div>
       )}
+      </div>
 
       {/* Phương thức thanh toán (CN-07 bước 3) */}
-      <div className="form-group" style={{ marginTop: 16 }}>
-        <span className="form-label">Phương thức thanh toán</span>
+      <div className="checkout-section-card" style={{ marginTop: 18 }}>
+        <h4 className="checkout-card-heading">Phương thức thanh toán</h4>
         <div className="payment-method-options">
           <label className={`payment-method-option ${effectivePaymentMethod === 'COD' ? 'selected' : ''} ${!codAvailable ? 'disabled' : ''}`}>
             <input
@@ -792,21 +804,23 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
         )}
       </div>
 
-      <button
-        type="submit"
-        className="btn btn-primary checkout-submit-btn"
-        style={{ width: '100%', height: 52, padding: '0 14px', marginTop: 10, borderRadius: 12, fontSize: '1rem' }}
-        disabled={isCheckingOut}
-        data-testid="cart-checkout-btn"
-      >
-        {isCheckingOut
-          ? 'Đang xử lý đơn hàng...'
-          : !user && onRequireAuth
-          ? `Đăng nhập để thanh toán (${formatPrice(finalTotal)})`
-          : effectivePaymentMethod === 'COD'
-          ? `Đặt hàng (${formatPrice(finalTotal)})`
-          : `Thanh toán trực tiếp PayOS (${formatPrice(finalTotal)})`}
-      </button>
+      {!externalSubmitFormId && (
+        <button
+          type="submit"
+          className="btn btn-primary checkout-submit-btn"
+          style={{ width: '100%', height: 50, padding: '0 16px', marginTop: 14, borderRadius: 12, fontSize: '0.95rem' }}
+          disabled={isCheckingOut}
+          data-testid="cart-checkout-btn"
+        >
+          {isCheckingOut
+            ? 'Đang xử lý đơn hàng...'
+            : !user && onRequireAuth
+            ? `Đăng nhập để thanh toán (${formatPrice(finalTotal)})`
+            : effectivePaymentMethod === 'COD'
+            ? `Đặt hàng (${formatPrice(finalTotal)})`
+            : `Thanh toán trực tuyến PayOS (${formatPrice(finalTotal)})`}
+        </button>
+      )}
     </form>
   );
 };

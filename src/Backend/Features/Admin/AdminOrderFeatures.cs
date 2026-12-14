@@ -32,8 +32,20 @@ public class ListAdminOrdersQueryHandler : IRequestHandler<ListAdminOrdersQuery,
         var query = _db.Orders.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(request.Status) && Enum.TryParse<OrderStatus>(request.Status.Trim(), true, out var st))
             query = query.Where(o => o.Status == st);
-        if (request.From.HasValue) query = query.Where(o => o.CreatedAt >= request.From.Value);
-        if (request.To.HasValue) query = query.Where(o => o.CreatedAt <= request.To.Value);
+        if (request.From.HasValue)
+        {
+            var fromUtc = request.From.Value.Kind == DateTimeKind.Utc
+                ? request.From.Value
+                : DateTime.SpecifyKind(request.From.Value, DateTimeKind.Utc);
+            query = query.Where(o => o.CreatedAt >= fromUtc);
+        }
+        if (request.To.HasValue)
+        {
+            var toUtc = request.To.Value.Kind == DateTimeKind.Utc
+                ? request.To.Value
+                : DateTime.SpecifyKind(request.To.Value, DateTimeKind.Utc);
+            query = query.Where(o => o.CreatedAt <= toUtc);
+        }
         if (!string.IsNullOrWhiteSpace(request.PaymentMethod)) query = query.Where(o => o.PaymentMethod == request.PaymentMethod.Trim());
         if (!string.IsNullOrWhiteSpace(request.Search))
         {

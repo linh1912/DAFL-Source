@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PHONE_FORMAT_MSG, PHONE_RE, REQUIRED_MSG, discountPercent, formatDateTimeVN, formatDateVN, formatMoneyVND, parseMoney, randomPromoCode, slugify, validateEntityCode } from './formUtils';
-import { CategoryPicker, FieldError, ImageUploader, MoneyInput, Req, Toggle, ViewImageGallery, imageItemFromUrl } from './FormControls';
+import { CategoryPicker, FieldError, ImageUploader, MoneyInput, Req, Toggle, ViewImageGallery, imageItemFromUrl, isImageUrl } from './FormControls';
 import type { UploadImageItem } from './FormControls';
 import { ArrowLeft, Banknote, Lock, Percent, Save, Sparkles, Truck } from 'lucide-react';
 import { FormShell } from './FormShell';
@@ -472,6 +472,23 @@ export function ProductForm({ initial, categories, onSave, onRequestClose, mode:
               </>
             )}
           </div>
+          <div className="sa-field">
+            <label className="sa-field-label" htmlFor="admin-product-category">Danh mục{!isView && <Req />}</label>
+            <CategoryPicker
+              value={categoryId}
+              categories={categories}
+              onChange={v => {
+                setCategoryId(v);
+                // Xóa lỗi ngay khi đã chọn (validateField đọc state cũ trong cùng event nên không dùng ở đây).
+                if (v) setErrors(prev => { const n = { ...prev }; delete n.categoryId; return n; });
+              }}
+              testid="admin-product-category-select"
+              errorId={errors.categoryId ? 'admin-product-category-error' : undefined}
+              disabled={isView}
+              placeholder={isView ? '—' : 'Chọn danh mục'}
+            />
+            {!isView && <FieldError id="admin-product-category-error" testid="admin-product-category-error" message={errors.categoryId} />}
+          </div>
           <div className="sa-field sa-field-wide">
             <label className="sa-field-label" htmlFor="admin-product-name">Tên sản phẩm{!isView && <Req />}</label>
             {isView ? (
@@ -491,23 +508,6 @@ export function ProductForm({ initial, categories, onSave, onRequestClose, mode:
                 <FieldError id="admin-product-name-error" testid="admin-product-name-error" message={errors.name} />
               </>
             )}
-          </div>
-          <div className="sa-field sa-field-wide">
-            <label className="sa-field-label" htmlFor="admin-product-category">Danh mục{!isView && <Req />}</label>
-            <CategoryPicker
-              value={categoryId}
-              categories={categories}
-              onChange={v => {
-                setCategoryId(v);
-                // Xóa lỗi ngay khi đã chọn (validateField đọc state cũ trong cùng event nên không dùng ở đây).
-                if (v) setErrors(prev => { const n = { ...prev }; delete n.categoryId; return n; });
-              }}
-              testid="admin-product-category-select"
-              errorId={errors.categoryId ? 'admin-product-category-error' : undefined}
-              disabled={isView}
-              placeholder={isView ? '—' : 'Chọn danh mục'}
-            />
-            {!isView && <FieldError id="admin-product-category-error" testid="admin-product-category-error" message={errors.categoryId} />}
           </div>
         </div>
     </FormSection>
@@ -554,7 +554,7 @@ export function ProductForm({ initial, categories, onSave, onRequestClose, mode:
               </>
             )}
           </div>
-          <div className="sa-field">
+          <div className="sa-field sa-field-wide">
             <label className="sa-field-label" htmlFor="admin-product-stock">Tồn kho{!isView && <Req />}</label>
             {isView ? (
               <ViewInput id="admin-product-stock" testid="admin-product-stock-input" value={stock === '' ? '—' : stock} />
@@ -623,7 +623,7 @@ export function ProductForm({ initial, categories, onSave, onRequestClose, mode:
   const statusSection = (
     <FormSection title="Trạng thái">
       <div className="sa-field">
-        <span className="sa-field-label">Trạng thái</span>
+        <span className="sa-field-label sa-visually-hidden">Trạng thái</span>
         {isView ? (
           <StatusBadge
             tone={isActive ? 'green' : 'gray'}
@@ -653,7 +653,7 @@ export function ProductForm({ initial, categories, onSave, onRequestClose, mode:
   const descSection = (
     <FormSection title="Mô tả">
         <div className="sa-field">
-          <label className="sa-field-label" htmlFor="admin-product-description">Mô tả</label>
+          <label className="sa-field-label sa-visually-hidden" htmlFor="admin-product-description">Mô tả</label>
           <textarea
             ref={descRef}
             id="admin-product-description"
@@ -821,16 +821,18 @@ export function CategoryForm({ initial, onSave, onRequestClose, mode: modeProp, 
   const [description, setDescription] = useState(initial.description);
   const [sortOrder, setSortOrder] = useState(initial.sortOrder);
   const [isActive, setIsActive] = useState(initial.isActive);
+  const initialValidIconUrl = isImageUrl(initial.iconUrl) ? initial.iconUrl : '';
   const [images, setImages] = useState<UploadImageItem[]>(() =>
-    initial.iconUrl ? [imageItemFromUrl(initial.iconUrl)] : []);
+    initialValidIconUrl ? [imageItemFromUrl(initialValidIconUrl)] : []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const iconUrl = images.filter(i => i.status === 'ready' && i.url).map(i => i.url)[0] ?? '';
+  const uploadedIconUrl = images.filter(i => i.status === 'ready' && i.url).map(i => i.url)[0] ?? '';
+  const iconUrl = uploadedIconUrl || (initial.iconUrl && !isImageUrl(initial.iconUrl) ? '' : '');
   const dirty = isView ? false :
     code !== initial.code || name !== initial.name || slug !== initial.slug || description !== initial.description ||
-    sortOrder !== initial.sortOrder || isActive !== initial.isActive || iconUrl !== initial.iconUrl;
+    sortOrder !== initial.sortOrder || isActive !== initial.isActive || uploadedIconUrl !== initialValidIconUrl;
 
   const validateAll = (): Record<string, string> => {
     const errs: Record<string, string> = {};
@@ -1022,20 +1024,6 @@ export function CategoryForm({ initial, onSave, onRequestClose, mode: modeProp, 
               </>
             )}
           </div>
-          <div className="sa-field sa-field-wide">
-            <label className="sa-field-label" htmlFor="admin-category-description">Mô tả</label>
-            {isView ? (
-              <ViewInput id="admin-category-description" testid="admin-category-description-input" value={orDash(description)} />
-            ) : (
-              <input
-                id="admin-category-description"
-                className="sa-input"
-                value={description}
-                data-testid="admin-category-description-input"
-                onChange={e => setDescription(e.target.value)}
-              />
-            )}
-          </div>
           <div className="sa-field">
             <label className="sa-field-label" htmlFor="admin-category-sort-order">Thứ tự sắp xếp</label>
             {isView ? (
@@ -1055,7 +1043,21 @@ export function CategoryForm({ initial, onSave, onRequestClose, mode: modeProp, 
               </>
             )}
           </div>
-          <div className="sa-field">
+          <div className="sa-field sa-field-wide">
+            <label className="sa-field-label" htmlFor="admin-category-description">Mô tả</label>
+            {isView ? (
+              <ViewInput id="admin-category-description" testid="admin-category-description-input" value={orDash(description)} />
+            ) : (
+              <input
+                id="admin-category-description"
+                className="sa-input"
+                value={description}
+                data-testid="admin-category-description-input"
+                onChange={e => setDescription(e.target.value)}
+              />
+            )}
+          </div>
+          <div className="sa-field sa-field-wide">
             <span className="sa-field-label">Trạng thái</span>
             {isView ? (
               <StatusBadge
@@ -1076,7 +1078,7 @@ export function CategoryForm({ initial, onSave, onRequestClose, mode: modeProp, 
       </FormSection>
       <FormSection title="Hình ảnh">
         {isView ? (
-          <ViewImageGallery prefix="admin-category-image" urls={iconUrl ? [iconUrl] : []} />
+          <ViewImageGallery prefix="admin-category-image" urls={isImageUrl(iconUrl) ? [iconUrl] : []} />
         ) : (
           <ImageUploader prefix="admin-category-image" images={images} onChange={setImages} multiple={false} max={1} />
         )}
@@ -1566,9 +1568,7 @@ export function PromoForm({ initial, categories, onSave, onRequestClose, mode: m
                       <FieldError id="admin-promo-max-discount-error" testid="admin-promo-max-discount-error" message={errors.maxDiscountAmount} />
                     </div>
                   )}
-                </div>
-                <div className="pv-maxuses-row">
-                  <div className="sa-field pv-field">
+                  <div className={`sa-field pv-field${errors.maxUses ? ' pv-field-error' : ''}`}>
                     <label className="sa-field-label" htmlFor="admin-promo-max-uses">Số lượt dùng tối đa</label>
                     <input
                       id="admin-promo-max-uses"

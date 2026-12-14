@@ -150,16 +150,22 @@
   to { transform: rotate(360deg); }
 }
 
-/* DateRangePicker tùy chọn */
+/* DateRangePicker luôn hiển thị gọn trên thanh đầu trang Dashboard */
 .sa-dashboard .db-custom {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
-  padding: 16px 20px;
+  padding: 12px 18px;
   background: var(--db-surface);
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);
+}
+
+.sa-dashboard .db-custom--inline .db-custom-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
 }
 
 .sa-dashboard .db-custom-field {
@@ -168,12 +174,14 @@
   gap: 4px;
   font-size: 13px;
   font-weight: 600;
+  color: var(--db-text);
 }
 
 .sa-dashboard .db-custom-field input {
   font: inherit;
-  font-size: 14px;
-  padding: 8px 12px;
+  font-size: 13.5px;
+  height: 36px;
+  padding: 0 10px;
   border: 1px solid var(--db-border);
   border-radius: 8px;
   background: var(--db-surface);
